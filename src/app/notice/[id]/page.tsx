@@ -45,6 +45,12 @@ async function NoticeArticle({ params }: { params: Promise<{ id: string }> }) {
         >
           공지 목록 보기
         </Link>
+        <Link
+          className="inline-flex h-11 items-center justify-center rounded-lg border border-[#dce6da] px-5 text-sm font-semibold text-[#687367] transition hover:bg-[#f8faf7]"
+          href={`/notice/${notice.id}/edit`}
+        >
+          편집
+        </Link>
         <DeleteNoticeButton noticeId={notice.id} />
       </div>
     </article>
