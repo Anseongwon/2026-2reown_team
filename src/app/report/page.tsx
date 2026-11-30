@@ -1,13 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import Siteheader from "../../components/Siteheader";
+import { useFavorites } from "../../lib/use-favorites";
 
 const fieldClassName =
   "h-12 w-full rounded-lg border border-[#e2e8df] bg-white px-4 text-sm text-[#263229] outline-none transition focus:border-[#78a27c] focus:ring-3 focus:ring-[#78a27c]/15";
 
 export default function ReportPage() {
   const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const { favorites, error: favoriteError } = useFavorites();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -15,28 +18,16 @@ export default function ReportPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f8f9f6] px-5 py-7 text-[#263229] sm:px-8">
-      <div className="mx-auto max-w-3xl">
-        <header className="flex items-center justify-between">
-          <Link
-            aria-label="reown 홈"
-            className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight"
-            href="/"
-          >
-            <span className="grid size-8 place-items-center rounded-xl rounded-bl-sm bg-[#3c7653] text-lg italic text-white">
-              r
-            </span>
-            reown
-          </Link>
-          <Link
-            className="text-sm font-semibold text-[#687367] transition hover:text-[#315d3d]"
-            href="/market"
-          >
-            마켓으로
-          </Link>
-        </header>
+    <div className="min-h-screen bg-[#f8f9f6] text-[#263229]">
+      <Siteheader
+        favoriteCount={favorites.length}
+        favoriteError={favoriteError}
+        onSearchChange={setSearch}
+        search={search}
+      />
 
-        <section className="mt-10 rounded-2xl border border-[#e9ede7] bg-white p-6 shadow-sm sm:mt-14 sm:p-10">
+      <main className="mx-auto max-w-3xl px-5 py-9 sm:px-8 sm:py-12">
+        <section className="rounded-2xl border border-[#e9ede7] bg-white p-6 shadow-sm sm:p-10">
           <div className="mb-8">
             <p className="mb-2 text-xs font-bold tracking-[0.18em] text-[#7da17d]">
               COMMUNITY SAFETY
@@ -153,10 +144,10 @@ export default function ReportPage() {
           </form>
         </section>
 
-        <p className="mt-6 text-center text-xs text-[#a0a69d]">
+        <footer className="mt-6 text-center text-xs text-[#a0a69d]">
           © 2026 reown. All rights reserved.
-        </p>
-      </div>
-    </main>
+        </footer>
+      </main>
+    </div>
   );
 }

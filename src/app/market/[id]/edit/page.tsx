@@ -489,7 +489,7 @@ export default function EditProductPage() {
       fallback={
         <main className="min-h-screen bg-[#f8f9f6] px-5 py-7 text-[#263229] sm:px-8">
           <div className="mx-auto max-w-3xl rounded-2xl border border-[#e9ede7] bg-white p-6 text-sm text-[#687367] shadow-sm sm:p-10">
-            »óÇ° Á¤º¸¸¦ ºÒ·¯¿À´Â ÁßÀÌ¿¡¿ä...
+            ìƒí’ˆ ì •ë³´ë¥¼ ë¶ˆëŸ¬ì˜¤ëŠ” ì¤‘ì´ì—ìš”...
           </div>
         </main>
       }
