@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
+import { useState } from "react";
 
 type SiteheaderProps = {
   search: string;
@@ -14,7 +15,6 @@ const navigationItems = [
   { label: "동네마켓", href: "/market" },
   { label: "채팅", href: "/chatlobby" },
   { label: "안전거래", href: "/safe-deal" },
-  { label: "커뮤니티", href: "/community" },
 ];
 
 export default function Siteheader({
@@ -24,6 +24,7 @@ export default function Siteheader({
   favoriteError,
 }: SiteheaderProps) {
   const { data: session, status } = useSession();
+  const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-20 border-b border-[#e9ede7] bg-white/95 backdrop-blur">
@@ -92,7 +93,7 @@ export default function Siteheader({
 
         <nav
           aria-label="주요 메뉴"
-          className="order-4 flex w-full items-center gap-6 overflow-x-auto whitespace-nowrap text-sm font-semibold text-[#647064] md:order-2 md:w-auto"
+          className="order-4 flex w-full flex-wrap items-center gap-x-5 gap-y-2 whitespace-nowrap text-sm font-semibold text-[#647064] md:order-2 md:w-auto"
         >
           {navigationItems.map((item, index) => (
             <Link
@@ -105,6 +106,62 @@ export default function Siteheader({
               {item.label}
             </Link>
           ))}
+          <div
+            className="relative"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setCommunityMenuOpen(false);
+              }
+            }}
+            onFocus={() => setCommunityMenuOpen(true)}
+            onMouseEnter={() => setCommunityMenuOpen(true)}
+            onMouseLeave={() => setCommunityMenuOpen(false)}
+          >
+            <button
+              aria-expanded={communityMenuOpen}
+              aria-haspopup="true"
+              className="flex items-center gap-1 py-1 transition hover:text-[#315d3d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3c7653]"
+              onClick={() => setCommunityMenuOpen((open) => !open)}
+              type="button"
+            >
+              커뮤니티
+              <svg
+                aria-hidden="true"
+                className={`size-3 transition-transform ${communityMenuOpen ? "rotate-180" : ""}`}
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeWidth="1.8"
+                viewBox="0 0 24 24"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            <div
+              className={`absolute left-0 top-full z-30 min-w-40 pt-2 ${
+                communityMenuOpen ? "block" : "hidden"
+              }`}
+            >
+              <div
+                aria-label="커뮤니티 메뉴"
+                className="grid gap-1 rounded-xl border border-[#e9ede7] bg-white p-2 text-sm shadow-lg"
+                role="group"
+              >
+                <Link
+                  className="rounded-lg px-3 py-2 transition hover:bg-[#f2f6ef] hover:text-[#315d3d]"
+                  href="/report"
+                >
+                  신고하기
+                </Link>
+                <Link
+                  className="rounded-lg px-3 py-2 transition hover:bg-[#f2f6ef] hover:text-[#315d3d]"
+                  href="/chatlobby"
+                >
+                  문의하기
+                </Link>
+              </div>
+            </div>
+          </div>
           <Link
             aria-label={`찜한 상품 ${favoriteCount}개`}
             className="inline-flex items-center gap-1 py-1 transition hover:text-[#315d3d]"
