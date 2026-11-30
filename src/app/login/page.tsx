@@ -27,6 +27,11 @@ export default function LoginPage() {
         redirect: false,
       });
 
+      if (result?.code === "ratelimited") {
+        setNotice("로그인에 5회 실패해 30초간 로그인할 수 없습니다.");
+        return;
+      }
+
       if (result?.error) {
         setNotice("이메일 또는 비밀번호를 확인해 주세요.");
         return;

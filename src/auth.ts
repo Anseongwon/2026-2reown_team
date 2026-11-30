@@ -1,7 +1,17 @@
 import NextAuth from "next-auth";
+import { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { findAuthUserByEmail, normalizeEmail } from "./lib/auth-users";
+import {
+  clearLoginFailures,
+  getLoginLockout,
+  recordFailedLogin,
+} from "./lib/login-rate-limit";
+
+class LoginRateLimitError extends CredentialsSignin {
+  code = "ratelimited";
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: {
@@ -44,9 +54,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
+        if ((await getLoginLockout(email)).blocked) {
+          throw new LoginRateLimitError();
+        }
+
         const user = await findAuthUserByEmail(email);
         if (!user || !(await compare(password, user.passwordHash))) {
+          const lockout = await recordFailedLogin(email);
+          if (lockout.blocked) {
+            throw new LoginRateLimitError();
+          }
           return null;
+        }
+
+        if (!(await clearLoginFailures(email))) {
+          throw new LoginRateLimitError();
         }
 
         return {
