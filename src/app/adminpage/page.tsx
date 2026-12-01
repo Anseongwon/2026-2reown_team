@@ -21,6 +21,11 @@ const adminSections = [
     title: "유저 관리",
     description: "가입한 사용자와 관리자 계정을 확인합니다.",
   },
+  {
+    href: "/adminpage/product",
+    title: "상품 관리",
+    description: "사용자가 등록한 상품을 확인하고 관리합니다.",
+  },
 ];
 
 export default function AdminPage() {

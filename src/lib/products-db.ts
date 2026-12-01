@@ -62,6 +62,17 @@ export async function getProducts(): Promise<Product[]> {
   return docs.map(toProduct);
 }
 
+export async function listAdminProducts(): Promise<Product[]> {
+  await connection();
+  const collection = await getProductsCollection();
+  const docs = await collection
+    .find({})
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(200)
+    .toArray();
+  return docs.map(toProduct);
+}
+
 export async function getProductById(id: string): Promise<Product | null> {
   await connection();
   if (!ObjectId.isValid(id)) {
@@ -281,5 +292,16 @@ export async function deleteProduct(
     _id: new ObjectId(id),
     sellerId,
   });
+  return result.deletedCount === 1;
+}
+
+export async function deleteProductAsAdmin(id: string): Promise<boolean> {
+  await connection();
+  if (!ObjectId.isValid(id)) {
+    return false;
+  }
+
+  const collection = await getProductsCollection();
+  const result = await collection.deleteOne({ _id: new ObjectId(id) });
   return result.deletedCount === 1;
 }
