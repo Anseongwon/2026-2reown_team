@@ -1,6 +1,7 @@
 import "server-only";
 
 import { ObjectId } from "mongodb";
+import { connection } from "next/server";
 import { connectToDatabase } from "./dbconnect";
 import {
   normalizeAccountStatus,
@@ -28,6 +29,7 @@ export type AdminUser = {
 };
 
 export async function listAdminUsers(): Promise<AdminUser[]> {
+  await connection();
   const { db } = await connectToDatabase();
   const users = await db
     .collection<UserDocument>("users")

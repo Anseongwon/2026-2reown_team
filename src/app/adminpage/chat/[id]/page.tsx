@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { getAdminChatMessages } from "@/lib/chat-db";
 
 type PageProps = {
@@ -13,7 +14,24 @@ function formatDate(date: Date) {
   }).format(date);
 }
 
-export default async function AdminChatDetailPage({ params }: PageProps) {
+export default function AdminChatDetailPage({ params }: PageProps) {
+  return (
+    <Suspense
+      fallback={
+        <main
+          aria-busy="true"
+          className="min-h-screen bg-[#f8f9f6] px-5 py-10 text-sm text-[#738071] sm:px-8 sm:py-14"
+        >
+          대화 내역을 불러오는 중...
+        </main>
+      }
+    >
+      <AdminChatDetailContent params={params} />
+    </Suspense>
+  );
+}
+
+async function AdminChatDetailContent({ params }: PageProps) {
   const { id } = await params;
   const chat = await getAdminChatMessages(id);
 

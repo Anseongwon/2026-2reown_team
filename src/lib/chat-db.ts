@@ -6,6 +6,7 @@ import {
   type Filter,
   type WithId,
 } from "mongodb";
+import { connection } from "next/server";
 import { connectToDatabase } from "./dbconnect";
 import { formatRelativeTime } from "./products";
 import { normalizeEmail } from "./auth-users";
@@ -142,6 +143,7 @@ function toAdminChatMessage(
 }
 
 export async function listAdminInquiryRooms(): Promise<AdminChatRoom[]> {
+  await connection();
   const { db } = await connectToDatabase();
   const rooms = db.collection<ChatRoomDocument>("chat_rooms");
   await rooms.createIndex(
@@ -166,6 +168,7 @@ export async function getAdminInquiryMessages(
     return null;
   }
 
+  await connection();
   const { db } = await connectToDatabase();
   const room = await db.collection<ChatRoomDocument>("chat_rooms").findOne({
     _id: new ObjectId(roomId),
@@ -188,6 +191,7 @@ export async function getAdminInquiryMessages(
 }
 
 export async function listAdminChatRooms(): Promise<AdminChatRoom[]> {
+  await connection();
   const { db } = await connectToDatabase();
   const rooms = db.collection<ChatRoomDocument>("chat_rooms");
   await rooms.createIndex(
@@ -212,6 +216,7 @@ export async function getAdminChatMessages(
     return null;
   }
 
+  await connection();
   const { db } = await connectToDatabase();
   const room = await db.collection<ChatRoomDocument>("chat_rooms").findOne({
     _id: new ObjectId(roomId),

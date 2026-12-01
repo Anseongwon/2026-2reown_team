@@ -64,6 +64,7 @@ export async function getReportById(id: string): Promise<ReportRecord | null> {
     return null;
   }
 
+  await connection();
   const { db } = await connectToDatabase();
   const report = await db
     .collection<ReportDocument>("reports")
