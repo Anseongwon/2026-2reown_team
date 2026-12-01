@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { auth } from "@/auth";
 import SignOutButton from "@/components/SignOutButton";
+import { getMannerProfile } from "@/lib/reviews-db";
 
 const activityLinks = [
   {
@@ -57,6 +58,7 @@ async function AuthenticatedMyPage() {
 
   const name = session.user.name?.trim() || "reown 이웃";
   const initial = Array.from(name)[0] ?? "이";
+  const mannerProfile = await getMannerProfile(session.user.id);
 
   return (
     <main className="min-h-screen bg-[#f8f9f6] text-[#263229]">
@@ -115,7 +117,7 @@ async function AuthenticatedMyPage() {
               </p>
             </div>
             <span className="rounded-full bg-[#eff4ed] px-3 py-1.5 text-xs font-bold text-[#4c7650]">
-              reown 회원
+              매너온도 {mannerProfile.temperature.toFixed(1)}°C
             </span>
           </div>
         </section>
