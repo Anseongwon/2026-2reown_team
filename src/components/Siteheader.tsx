@@ -25,6 +25,10 @@ export default function Siteheader({
 }: SiteheaderProps) {
   const { data: session, status } = useSession();
   const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
+  const isActiveUser =
+    status === "authenticated" &&
+    session.user?.accountStatus === "active" &&
+    Boolean(session.user.id);
 
   return (
     <header className="sticky top-0 z-20 border-b border-[#e9ede7] bg-white/95 backdrop-blur">
@@ -40,10 +44,10 @@ export default function Siteheader({
           <span>reown</span>
         </Link>
 
-        {status === "authenticated" ? (
+        {isActiveUser ? (
           <div className="order-2 ml-auto flex items-center gap-3 md:order-4 md:ml-0">
             <span className="hidden text-xs font-semibold text-[#647064] sm:inline">
-              {session.user?.name}님
+              {session?.user?.name}님
             </span>
             <Link
               className="text-sm font-bold text-[#3c7653] transition hover:text-[#28583d]"
@@ -51,6 +55,27 @@ export default function Siteheader({
             >
               마이페이지
             </Link>
+            {session?.user?.role === "admin" ? (
+              <Link
+                className="text-sm font-bold text-[#3c7653] transition hover:text-[#28583d]"
+                href="/adminpage"
+              >
+                관리자페이지
+              </Link>
+            ) : null}
+            <button
+              className="rounded-lg bg-[#3c7653] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#28583d]"
+              onClick={() => signOut({ redirectTo: "/" })}
+              type="button"
+            >
+              로그아웃
+            </button>
+          </div>
+        ) : status === "authenticated" ? (
+          <div className="order-2 ml-auto flex items-center gap-3 md:order-4 md:ml-0">
+            <span className="text-xs font-semibold text-[#a15c42]">
+              계정 이용이 제한되었습니다
+            </span>
             <button
               className="rounded-lg bg-[#3c7653] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#28583d]"
               onClick={() => signOut({ redirectTo: "/" })}
@@ -155,7 +180,7 @@ export default function Siteheader({
                 </Link>
                 <Link
                   className="rounded-lg px-3 py-2 transition hover:bg-[#f2f6ef] hover:text-[#315d3d]"
-                  href="/chatlobby"
+                  href="/inquiry"
                 >
                   문의하기
                 </Link>

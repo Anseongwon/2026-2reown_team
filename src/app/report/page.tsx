@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useSession } from "next-auth/react";
 import Siteheader from "../../components/Siteheader";
 import { useFavorites } from "../../lib/use-favorites";
 
@@ -9,12 +11,50 @@ const fieldClassName =
 
 export default function ReportPage() {
   const [notice, setNotice] = useState("");
+  const [noticeType, setNoticeType] = useState<"success" | "error">("error");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [search, setSearch] = useState("");
+  const { data: session, status } = useSession();
+  const isActiveUser =
+    status === "authenticated" &&
+    session?.user.accountStatus === "active" &&
+    Boolean(session.user.id);
   const { favorites, error: favoriteError } = useFavorites();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice("신고 접수 서버가 아직 연결되지 않았습니다. 서버 연결 후 신고를 제출할 수 있어요.");
+    setNotice("");
+    setIsSubmitting(true);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetType: formData.get("targetType"),
+          reason: formData.get("reason"),
+          target: formData.get("target"),
+          details: formData.get("details"),
+        }),
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(data.error ?? "신고 접수에 실패했습니다.");
+      }
+
+      setNoticeType("success");
+      setNotice("신고가 접수되었습니다. 관리자 페이지에서 확인할 수 있습니다.");
+      form.reset();
+    } catch (error) {
+      setNoticeType("error");
+      setNotice(
+        error instanceof Error ? error.message : "신고 접수에 실패했습니다.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -49,6 +89,19 @@ export default function ReportPage() {
               민감한 개인정보는 입력하지 마세요.
             </p>
           </div>
+
+          {status === "unauthenticated" ? (
+            <p className="mb-6 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">
+              신고 접수는 로그인 후 이용할 수 있습니다.{" "}
+              <Link className="font-bold underline" href="/login?callbackUrl=%2Freport">
+                로그인하기
+              </Link>
+            </p>
+          ) : status === "authenticated" && !isActiveUser ? (
+            <p className="mb-6 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">
+              현재 계정 상태에서는 신고를 접수할 수 없습니다.
+            </p>
+          ) : null}
 
           <form className="grid gap-6" onSubmit={handleSubmit}>
             <div className="grid gap-2 sm:grid-cols-2 sm:gap-4">
@@ -130,14 +183,17 @@ export default function ReportPage() {
             </div>
 
             <button
-              className="h-12 rounded-lg bg-[#3c7653] text-sm font-bold text-white transition hover:bg-[#28583d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3c7653]"
+              className="h-12 rounded-lg bg-[#3c7653] text-sm font-bold text-white transition hover:bg-[#28583d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3c7653] disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={isSubmitting || !isActiveUser}
               type="submit"
             >
-              신고 내용 제출
+              {isSubmitting ? "접수 중..." : "신고 내용 제출"}
             </button>
             <p
               aria-live="polite"
-              className="min-h-5 text-center text-xs text-[#a15c42]"
+              className={`min-h-5 text-center text-xs ${
+                noticeType === "success" ? "text-[#3c7653]" : "text-[#a15c42]"
+              }`}
             >
               {notice}
             </p>

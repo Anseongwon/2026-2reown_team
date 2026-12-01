@@ -1,5 +1,20 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## 관리자 계정 설정
+
+1. `/login/new`에서 관리자 이메일로 일반 회원가입을 합니다.
+2. 프로젝트 루트에서 아래 명령으로 해당 계정에 관리자 역할을 부여합니다.
+
+   ```bash
+   npm run admin:grant -- admin@naver.com
+   ```
+
+   `.env.local`에 `MONGODB_URI`와 (선택) `MONGODB_DB`가 설정되어 있어야 합니다.
+3. 해당 계정으로 다시 로그인하면 상단에 관리자페이지 메뉴가 나타납니다.
+
+관리자 페이지 및 하위 경로는 서버에서 역할을 확인합니다. 관리자 권한은 공개 회원가입으로 지정할 수 없습니다.
+관리자 메뉴에서는 신고 전체, 일반 문의·상품 문의 대화 내역, 가입 사용자와 관리자 권한을 확인할 수 있습니다. 계정 정지는 로그인과 기존 세션 접근을 차단하며, 탈퇴 처리는 계정만 비활성화하고 신고·채팅 기록은 보존합니다. 신고 접수는 로그인 후 가능하며, 새 신고는 데이터베이스에 저장됩니다.
+
 ## Getting Started
 
 First, run the development server:

@@ -56,8 +56,13 @@ export default function NewProductPage() {
   useEffect(() => {
     if (status === "unauthenticated") {
       router.replace("/login?callbackUrl=%2Fmarket%2Fnew");
+    } else if (
+      status === "authenticated" &&
+      session?.user.accountStatus !== "active"
+    ) {
+      router.replace("/");
     }
-  }, [router, status]);
+  }, [router, session?.user.accountStatus, status]);
 
   useEffect(() => {
     return () => {
@@ -115,7 +120,11 @@ export default function NewProductPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status !== "authenticated") {
+    if (
+      status !== "authenticated" ||
+      session?.user.accountStatus !== "active" ||
+      !session?.user.id
+    ) {
       setMessage("로그인 후 상품을 등록해 주세요.");
       return;
     }
@@ -176,7 +185,7 @@ export default function NewProductPage() {
           <p className="text-sm font-semibold text-[#687367]">
             {status === "loading" ? "로그인 정보를 확인하고 있어요." : "로그인이 필요합니다."}
           </p>
-          {status === "unauthenticated" ? (
+          {status !== "loading" ? (
             <Link
               className="mt-4 inline-flex rounded-lg bg-[#3c7653] px-5 py-3 text-sm font-bold text-white"
               href="/login?callbackUrl=%2Fmarket%2Fnew"

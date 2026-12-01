@@ -1,7 +1,11 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
-import { findAuthUserByEmail, normalizeEmail } from "./lib/auth-users";
+import {
+  findAuthUserAccessById,
+  findAuthUserByEmail,
+  normalizeEmail,
+} from "./lib/auth-users";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: {
@@ -11,15 +15,44 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     strategy: "jwt",
   },
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user?.id) {
         token.sub = user.id;
+        token.role = user.role;
+        token.accountStatus = user.accountStatus;
+        return token;
+      }
+
+      if (token.sub) {
+        const account = await findAuthUserAccessById(token.sub);
+        if (!account || account.accountStatus !== "active") {
+          token.sub = undefined;
+          token.role = "user";
+          token.accountStatus = account?.accountStatus ?? "deleted";
+          return token;
+        }
+
+        token.role = account.role;
+        token.accountStatus = account.accountStatus;
       }
       return token;
     },
     session({ session, token }) {
-      if (session.user && token.sub) {
-        session.user.id = token.sub;
+      if (session.user) {
+        const accountStatus =
+          token.accountStatus === "suspended" ||
+          token.accountStatus === "deleted"
+            ? token.accountStatus
+            : token.sub
+              ? "active"
+              : "deleted";
+        session.user.id =
+          accountStatus === "active" ? (token.sub ?? "") : "";
+        session.user.role =
+          accountStatus === "active" && token.role === "admin"
+            ? "admin"
+            : "user";
+        session.user.accountStatus = accountStatus;
       }
       return session;
     },
@@ -45,7 +78,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         const user = await findAuthUserByEmail(email);
-        if (!user || !(await compare(password, user.passwordHash))) {
+        if (
+          !user ||
+          user.accountStatus !== "active" ||
+          !(await compare(password, user.passwordHash))
+        ) {
           return null;
         }
 
@@ -53,6 +90,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: user.id,
           name: user.name,
           email: user.email,
+          role: user.role,
+          accountStatus: user.accountStatus,
         };
       },
     }),

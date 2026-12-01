@@ -51,6 +51,10 @@ async function AuthenticatedMyPage() {
     redirect("/login?callbackUrl=%2Fmypage");
   }
 
+  if (!session.user.id) {
+    redirect("/");
+  }
+
   const name = session.user.name?.trim() || "reown 이웃";
   const initial = Array.from(name)[0] ?? "이";
 

@@ -53,6 +53,10 @@ function EditProductContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { data: session, status: sessionStatus } = useSession();
+  const isActiveUser =
+    sessionStatus === "authenticated" &&
+    session?.user.accountStatus === "active" &&
+    Boolean(session.user.id);
   const id = Array.isArray(params?.id) ? params.id[0] : params?.id;
 
   const [product, setProduct] = useState<Product | null>(null);
@@ -277,19 +281,25 @@ function EditProductContent() {
             <div className="rounded-xl border border-[#edf0eb] bg-[#fbfcfa] p-6 text-sm text-[#687367]">
               로그인 상태를 확인하는 중이에요...
             </div>
-          ) : sessionStatus !== "authenticated" ? (
+          ) : !isActiveUser ? (
             <div className="rounded-xl border border-[#edf0eb] bg-[#fbfcfa] p-6">
               <p className="text-sm font-semibold text-[#687367]">
-                로그인한 판매자만 상품을 수정할 수 있습니다.
+                {sessionStatus === "authenticated"
+                  ? "현재 계정 상태에서는 상품을 수정할 수 없습니다."
+                  : "로그인한 판매자만 상품을 수정할 수 있습니다."}
               </p>
               <Link
                 className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#3c7653] px-4 text-sm font-semibold text-white transition hover:bg-[#28583d]"
-                href={`/login?callbackUrl=${encodeURIComponent(`/market/${id}/edit`)}`}
+                href={
+                  sessionStatus === "authenticated"
+                    ? "/"
+                    : `/login?callbackUrl=${encodeURIComponent(`/market/${id}/edit`)}`
+                }
               >
-                로그인하기
+                {sessionStatus === "authenticated" ? "메인으로 돌아가기" : "로그인하기"}
               </Link>
             </div>
-          ) : product.sellerId !== session.user.id ? (
+          ) : product.sellerId !== session?.user.id ? (
             <div className="rounded-xl border border-[#f0ddd7] bg-[#fff8f6] p-6">
               <p className="text-sm font-semibold text-[#a15c42]">
                 이 상품을 등록한 판매자만 수정할 수 있습니다.

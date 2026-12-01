@@ -1,6 +1,11 @@
 import "server-only";
 
-import { MongoServerError, ObjectId, type WithId } from "mongodb";
+import {
+  MongoServerError,
+  ObjectId,
+  type Filter,
+  type WithId,
+} from "mongodb";
 import { connectToDatabase } from "./dbconnect";
 import { formatRelativeTime } from "./products";
 import { normalizeEmail } from "./auth-users";
@@ -17,6 +22,7 @@ type ChatRoomDocument = {
   participantKey: string;
   subject: string;
   category: ChatCategory;
+  purpose?: "admin-inquiry";
   createdAt: Date;
   updatedAt: Date;
   lastMessage: string;
@@ -50,6 +56,48 @@ export type ChatMessage = {
   time: string;
 };
 
+export type AdminChatRoom = {
+  id: string;
+  participants: ChatParticipant[];
+  subject: string;
+  category: ChatCategory;
+  purpose?: "admin-inquiry";
+  lastMessage: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type AdminChatMessage = {
+  id: string;
+  senderId: string;
+  senderName: string;
+  content: string;
+  createdAt: Date;
+};
+
+function toAdminChatRoom(
+  room: WithId<ChatRoomDocument>,
+): AdminChatRoom {
+  return {
+    id: room._id.toString(),
+    participants: room.participants,
+    subject: room.subject,
+    category: room.category,
+    purpose: room.purpose,
+    lastMessage: room.lastMessage,
+    createdAt: room.createdAt,
+    updatedAt: room.updatedAt,
+  };
+}
+
+const adminInquiryRoomFilter = {
+  purpose: "admin-inquiry",
+} satisfies Filter<ChatRoomDocument>;
+
+const adminChatRoomFilter = {
+  purpose: { $ne: "admin-inquiry" },
+} satisfies Filter<ChatRoomDocument>;
+
 function toChatRoom(
   room: WithId<ChatRoomDocument>,
   currentUserId: string,
@@ -78,6 +126,110 @@ function toChatMessage(message: WithId<ChatMessageDocument>): ChatMessage {
     senderName: message.senderName,
     content: message.content,
     time: formatRelativeTime(message.createdAt),
+  };
+}
+
+function toAdminChatMessage(
+  message: WithId<ChatMessageDocument>,
+): AdminChatMessage {
+  return {
+    id: message._id.toString(),
+    senderId: message.senderId,
+    senderName: message.senderName,
+    content: message.content,
+    createdAt: message.createdAt,
+  };
+}
+
+export async function listAdminInquiryRooms(): Promise<AdminChatRoom[]> {
+  const { db } = await connectToDatabase();
+  const rooms = db.collection<ChatRoomDocument>("chat_rooms");
+  await rooms.createIndex(
+    { category: 1, updatedAt: -1 },
+    { name: "category_updated_at_desc" },
+  );
+  const documents = await rooms
+    .find(adminInquiryRoomFilter)
+    .sort({ updatedAt: -1, _id: -1 })
+    .toArray();
+
+  return documents.map(toAdminChatRoom);
+}
+
+export async function getAdminInquiryMessages(
+  roomId: string,
+): Promise<
+  | { room: AdminChatRoom; messages: AdminChatMessage[] }
+  | null
+> {
+  if (!ObjectId.isValid(roomId)) {
+    return null;
+  }
+
+  const { db } = await connectToDatabase();
+  const room = await db.collection<ChatRoomDocument>("chat_rooms").findOne({
+    _id: new ObjectId(roomId),
+    ...adminInquiryRoomFilter,
+  });
+  if (!room) {
+    return null;
+  }
+
+  const documents = await db
+    .collection<ChatMessageDocument>("chat_messages")
+    .find({ roomId: room._id })
+    .sort({ createdAt: 1, _id: 1 })
+    .toArray();
+
+  return {
+    room: toAdminChatRoom({ ...room, _id: room._id }),
+    messages: documents.map(toAdminChatMessage),
+  };
+}
+
+export async function listAdminChatRooms(): Promise<AdminChatRoom[]> {
+  const { db } = await connectToDatabase();
+  const rooms = db.collection<ChatRoomDocument>("chat_rooms");
+  await rooms.createIndex(
+    { updatedAt: -1 },
+    { name: "updated_at_desc" },
+  );
+  const documents = await rooms
+    .find(adminChatRoomFilter)
+    .sort({ updatedAt: -1, _id: -1 })
+    .toArray();
+
+  return documents.map(toAdminChatRoom);
+}
+
+export async function getAdminChatMessages(
+  roomId: string,
+): Promise<
+  | { room: AdminChatRoom; messages: AdminChatMessage[] }
+  | null
+> {
+  if (!ObjectId.isValid(roomId)) {
+    return null;
+  }
+
+  const { db } = await connectToDatabase();
+  const room = await db.collection<ChatRoomDocument>("chat_rooms").findOne({
+    _id: new ObjectId(roomId),
+    ...adminChatRoomFilter,
+  });
+  if (!room) {
+    return null;
+  }
+
+  const documents = await db
+    .collection<ChatMessageDocument>("chat_messages")
+    .find({ roomId: room._id })
+    .sort({ createdAt: 1, _id: 1 })
+    .toArray();
+
+  return {
+    room: toAdminChatRoom({ ...room, _id: room._id }),
+    messages: documents.map(toAdminChatMessage),
   };
 }
 
@@ -122,6 +274,61 @@ export async function startChatRoom(input: {
   });
 }
 
+export async function startAdminInquiryRoom(input: {
+  currentUserId: string;
+  currentUserName: string;
+}): Promise<
+  | { room: ChatRoomSummary; created: boolean }
+  | { error: "admin-not-found" | "cannot-chat-with-self" }
+> {
+  const { db } = await connectToDatabase();
+  const rooms = db.collection<ChatRoomDocument>("chat_rooms");
+  const existing = await rooms.findOne({
+    "participants.userId": input.currentUserId,
+    category: "문의",
+    purpose: "admin-inquiry",
+  });
+  if (existing) {
+    return {
+      room: toChatRoom(existing, input.currentUserId),
+      created: false,
+    };
+  }
+
+  const admins = await db
+    .collection<{ name: string; role?: string; status?: string }>("users")
+    .find({
+      role: "admin",
+      $or: [{ status: "active" }, { status: { $exists: false } }],
+    })
+    .sort({ createdAt: 1, _id: 1 })
+    .toArray();
+  const admin = admins.find(
+    (candidate) => candidate._id.toString() !== input.currentUserId,
+  );
+  if (!admin) {
+    return { error: "admin-not-found" };
+  }
+
+  const result = await createChatRoom(
+    {
+      currentUserId: input.currentUserId,
+      currentUserName: input.currentUserName,
+      subject: "관리자 문의",
+      category: "문의",
+      purpose: "admin-inquiry",
+    },
+    { userId: admin._id.toString(), name: admin.name },
+  );
+  if ("room" in result) {
+    return result;
+  }
+  if (result.error === "cannot-chat-with-self") {
+    return { error: "cannot-chat-with-self" };
+  }
+  return { error: "admin-not-found" };
+}
+
 export async function startChatRoomWithUser(input: {
   currentUserId: string;
   currentUserName: string;
@@ -157,6 +364,7 @@ async function createChatRoom(
     currentUserName: string;
     subject: string;
     category: ChatCategory;
+    purpose?: "admin-inquiry";
   },
   recipient: { userId: string; name: string },
 ): Promise<
@@ -172,11 +380,15 @@ async function createChatRoom(
     { userId: input.currentUserId, name: input.currentUserName },
     { userId: recipient.userId, name: recipient.name },
   ];
-  const participantKey = [
+  const participantKeyParts = [
     ...participants.map((participant) => participant.userId).sort(),
     input.category.toLocaleLowerCase(),
     input.subject.toLocaleLowerCase(),
-  ].join(":");
+  ];
+  if (input.purpose) {
+    participantKeyParts.push(input.purpose);
+  }
+  const participantKey = participantKeyParts.join(":");
   const rooms = db.collection<ChatRoomDocument>("chat_rooms");
   await rooms.createIndex({ participantKey: 1 }, { unique: true });
 
@@ -194,6 +406,7 @@ async function createChatRoom(
     participantKey,
     subject: input.subject,
     category: input.category,
+    ...(input.purpose ? { purpose: input.purpose } : {}),
     createdAt: now,
     updatedAt: now,
     lastMessage: "대화를 시작해 보세요.",
@@ -323,4 +536,31 @@ export async function sendChatMessage(input: {
   );
 
   return toChatMessage({ ...message, _id: result.insertedId });
+}
+
+export async function getUserAdminInquiryThread(
+  currentUserId: string,
+): Promise<{ room: ChatRoomSummary; messages: ChatMessage[] } | null> {
+  const { db } = await connectToDatabase();
+  const room = await db.collection<ChatRoomDocument>("chat_rooms").findOne({
+    "participants.userId": currentUserId,
+    category: "문의",
+    purpose: "admin-inquiry",
+  });
+  if (!room) {
+    return null;
+  }
+
+  const messages = db.collection<ChatMessageDocument>("chat_messages");
+  await messages.createIndex({ roomId: 1, createdAt: 1 });
+  const documents = await messages
+    .find({ roomId: room._id })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(100)
+    .toArray();
+
+  return {
+    room: toChatRoom(room, currentUserId),
+    messages: documents.reverse().map(toChatMessage),
+  };
 }

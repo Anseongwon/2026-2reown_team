@@ -30,12 +30,16 @@ export default function ProductActions({
   const [isSendingInquiry, setIsSendingInquiry] = useState(false);
 
   const isSold = currentStatus === "sold";
-  const canManageProduct =
-    sessionStatus === "authenticated" && session.user.id === sellerId;
-  const canInquire =
+  const isActiveUser =
     sessionStatus === "authenticated" &&
+    session?.user.accountStatus === "active" &&
+    Boolean(session?.user.id);
+  const canManageProduct =
+    isActiveUser && session?.user.id === sellerId;
+  const canInquire =
+    isActiveUser &&
     Boolean(sellerId) &&
-    session.user.id !== sellerId &&
+    session?.user.id !== sellerId &&
     status === "selling";
   const loginHref = `/login?callbackUrl=${encodeURIComponent(`/market/${productId}`)}`;
 
@@ -194,14 +198,16 @@ export default function ProductActions({
           >
             판매 문의하기
           </button>
-        ) : sessionStatus === "unauthenticated" &&
+        ) : !isActiveUser &&
           sellerId &&
           status === "selling" ? (
           <Link
             className="inline-flex h-11 items-center justify-center rounded-lg bg-[#3c7653] px-5 text-sm font-bold text-white transition hover:bg-[#28583d]"
             href={loginHref}
           >
-            로그인하고 판매 문의하기
+            {sessionStatus === "authenticated"
+              ? "계정 상태를 확인해 주세요"
+              : "로그인하고 판매 문의하기"}
           </Link>
         ) : null}
       </div>
