@@ -1,11 +1,8 @@
 import NextAuth from "next-auth";
+import { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
-import {
-  findAuthUserAccessById,
-  findAuthUserByEmail,
-  normalizeEmail,
-} from "./lib/auth-users";
+import { findAuthUserByEmail, normalizeEmail } from "./lib/auth-users";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: {
@@ -46,8 +43,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             : token.sub
               ? "active"
               : "deleted";
-        session.user.id =
-          accountStatus === "active" ? (token.sub ?? "") : "";
+        session.user.id = accountStatus === "active" ? (token.sub ?? "") : "";
         session.user.role =
           accountStatus === "active" && token.role === "admin"
             ? "admin"
@@ -69,21 +65,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             ? normalizeEmail(credentials.email)
             : "";
         const password =
-          typeof credentials.password === "string"
-            ? credentials.password
-            : "";
+          typeof credentials.password === "string" ? credentials.password : "";
 
         if (!email || !password || Buffer.byteLength(password, "utf8") > 72) {
           return null;
         }
 
+        if ((await getLoginLockout(email)).blocked) {
+          throw new LoginRateLimitError();
+        }
+
         const user = await findAuthUserByEmail(email);
-        if (
-          !user ||
-          user.accountStatus !== "active" ||
-          !(await compare(password, user.passwordHash))
-        ) {
+        if (!user || !(await compare(password, user.passwordHash))) {
           return null;
+        }
+
+        if (!(await clearLoginFailures(email))) {
+          throw new LoginRateLimitError();
         }
 
         return {

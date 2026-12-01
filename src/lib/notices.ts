@@ -108,6 +108,37 @@ export async function createNotice(input: CreateNoticeInput): Promise<Notice> {
   });
 }
 
+export type UpdateNoticeInput = Pick<
+  CreateNoticeInput,
+  "category" | "title" | "content"
+>;
+
+export async function updateNotice(
+  id: string,
+  input: UpdateNoticeInput,
+): Promise<Notice | null> {
+  if (!ObjectId.isValid(id)) {
+    return null;
+  }
+
+  const category = input.category.trim();
+  const title = input.title.trim();
+  const content = input.content.trim();
+
+  if (!category || !title || !content) {
+    throw new Error("카테고리, 제목, 내용을 모두 입력해 주세요.");
+  }
+
+  const collection = await getNoticesCollection();
+  const doc = await collection.findOneAndUpdate(
+    { _id: new ObjectId(id) },
+    { $set: { category, title, content } },
+    { returnDocument: "after" },
+  );
+
+  return doc ? toNotice(doc) : null;
+}
+
 export async function deleteNotice(id: string): Promise<boolean> {
   await connection();
   if (!ObjectId.isValid(id)) {
