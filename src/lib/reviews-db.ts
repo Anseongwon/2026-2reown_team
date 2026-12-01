@@ -46,6 +46,17 @@ export type UserReview = {
   text: string;
 };
 
+export type AdminReview = {
+  id: string;
+  reviewerName: string;
+  recipientName: string;
+  rating: number;
+  productTitle: string;
+  location: string;
+  text: string;
+  createdAt: string;
+};
+
 function temperatureDelta(rating: number): number {
   switch (rating) {
     case 5:
@@ -136,6 +147,63 @@ export async function listUserReviews(userId: string): Promise<{
     received: received.map((review) => toUserReview(review, review.reviewerName)),
     written: written.map((review) => toUserReview(review, review.recipientName)),
   };
+}
+
+export async function listAdminReviews(): Promise<AdminReview[]> {
+  await connection();
+  const { db } = await connectToDatabase();
+  const reviews = db.collection<ReviewDocument>("reviews");
+  await reviews.createIndex(
+    { createdAt: -1 },
+    { name: "reviews_created_at_desc" },
+  );
+  const documents = await reviews
+    .find({})
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(300)
+    .toArray();
+
+  return documents.map((review) => ({
+    id: review._id.toString(),
+    reviewerName: review.reviewerName,
+    recipientName: review.recipientName,
+    rating: review.rating,
+    productTitle: review.productTitle,
+    location: review.location,
+    text: review.text,
+    createdAt: review.createdAt.toISOString(),
+  }));
+}
+
+export type DeleteAdminReviewError = "invalid-id" | "not-found";
+
+export async function deleteAdminReview(
+  id: string,
+): Promise<{ success: true } | { error: DeleteAdminReviewError }> {
+  if (!ObjectId.isValid(id)) {
+    return { error: "invalid-id" };
+  }
+
+  await connection();
+  const { db } = await connectToDatabase();
+  const reviews = db.collection<ReviewDocument>("reviews");
+  const reviewId = new ObjectId(id);
+  const review = await reviews.findOne({ _id: reviewId });
+  if (!review) {
+    return { error: "not-found" };
+  }
+
+  const result = await reviews.deleteOne({ _id: reviewId });
+  if (result.deletedCount === 0) {
+    return { error: "not-found" };
+  }
+
+  await db.collection<ReviewRoomDocument>("chat_rooms").updateOne(
+    { _id: review.roomId },
+    { $pull: { reviewedBy: review.reviewerId } },
+  );
+
+  return { success: true };
 }
 
 export type SubmitReviewError =
