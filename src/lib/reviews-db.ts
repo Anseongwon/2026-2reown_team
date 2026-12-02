@@ -91,10 +91,6 @@ export async function getMannerProfile(userId: string): Promise<MannerProfile> {
   await connection();
   const { db } = await connectToDatabase();
   const reviews = db.collection<ReviewDocument>("reviews");
-  await reviews.createIndex(
-    { recipientId: 1, createdAt: -1 },
-    { name: "recipient_reviews_created_at_desc" },
-  );
   const [summary] = await reviews
     .aggregate<{
       delta: number;
