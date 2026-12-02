@@ -5,6 +5,7 @@ import { getProductById } from "@/lib/products-db";
 import { formatPrice } from "@/lib/products";
 import { getMannerProfile } from "@/lib/reviews-db";
 import ProductActions from "./ProductActions";
+import ProductViewCount from "./ProductViewCount";
 
 type ProductDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -104,6 +105,12 @@ async function ProductArticle({
             </p>
             <p className="mt-1 text-sm font-semibold text-[#7d887b]">
               ♡ {product.likes}
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#7d887b]">
+              <ProductViewCount
+                initialViews={product.views}
+                productId={product.id}
+              />
             </p>
           </div>
         </div>

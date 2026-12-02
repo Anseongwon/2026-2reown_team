@@ -7,6 +7,7 @@ export type Product = {
   category: string;
   location: string;
   price: number;
+  views: number;
   likes: number;
   time: string;
   icon: string;

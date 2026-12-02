@@ -357,8 +357,11 @@ export default function MarketPage() {
                         </div>
                         <div className="mt-3 flex justify-between border-t border-[#f0f1ee] pt-2 text-[10px] text-[#a0a69d]">
                           <span>{product.location} · {product.time}</span>
-                          <span className={isFavorite ? "font-bold text-rose-500" : ""}>
-                            {isFavorite ? "♥" : "♡"} {product.likes + Number(isFavorite)}
+                          <span className="flex items-center gap-2">
+                            <span>조회 {product.views.toLocaleString("ko-KR")}</span>
+                            <span className={isFavorite ? "font-bold text-rose-500" : ""}>
+                              {isFavorite ? "♥" : "♡"} {product.likes + Number(isFavorite)}
+                            </span>
                           </span>
                         </div>
                       </div>
