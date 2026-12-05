@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { listAdminChatRooms } from "@/lib/chat-db";
 
 function formatDate(date: Date) {
@@ -9,6 +10,7 @@ function formatDate(date: Date) {
 }
 
 export default async function AdminChatPage() {
+  await connection();
   const rooms = await listAdminChatRooms();
 
   return (

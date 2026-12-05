@@ -21,17 +21,10 @@ async function AuthenticatedChatLobby() {
   const session = await auth();
 
   if (!session?.user?.id) {
-    redirect(
-      session?.user
-        ? "/"
-        : "/login?callbackUrl=%2Fchatlobby",
-    );
+    redirect(session?.user ? "/" : "/login?callbackUrl=%2Fchatlobby");
   }
 
   return (
-    <ChatLobbyClient
-      userId={session.user.id}
-      userName={session.user.name?.trim() || "reown 이웃"}
-    />
+    <ChatLobbyClient userName={session.user.name?.trim() || "reown 이웃"} />
   );
 }
