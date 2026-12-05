@@ -11,6 +11,12 @@ type ChatRoom = {
   peerName: string;
   subject: string;
   category: ChatCategory;
+  productId: string | null;
+  productTitle: string | null;
+  tradeConfirmations: number;
+  tradeConfirmedByMe: boolean;
+  tradeCompletedAt: string | null;
+  reviewedByMe: boolean;
   lastMessage: string;
   time: string;
   unreadCount: number;
@@ -34,6 +40,16 @@ export default function ChatLobbyClient({ userName }: { userName: string }) {
   const [category, setCategory] = useState<ChatCategory>("문의");
   const [formError, setFormError] = useState("");
   const [creatingRoom, setCreatingRoom] = useState(false);
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [confirmingTrade, setConfirmingTrade] = useState(false);
+  const [tradeError, setTradeError] = useState("");
+  const [tradeNotice, setTradeNotice] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewNotice, setReviewNotice] = useState("");
+  const temperatureChange = [0, -1, -0.5, 0, 0.5, 1][reviewRating];
 
   const totalUnread = rooms.reduce((sum, room) => sum + room.unreadCount, 0);
   const visibleRooms = useMemo(() => {
@@ -87,6 +103,61 @@ export default function ChatLobbyClient({ userName }: { userName: string }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!activeRoomId) {
+      return;
+    }
+
+    let active = true;
+
+    async function loadMessages() {
+      try {
+        const response = await fetch(
+          `/api/chat/${encodeURIComponent(activeRoomId)}/messages`,
+          { cache: "no-store" },
+        );
+        const data = (await response.json()) as {
+          error?: string;
+          messages?: ChatMessage[];
+          room?: ChatRoom;
+        };
+        if (!response.ok) {
+          throw new Error(data.error ?? "대화 내용을 불러오지 못했어요.");
+        }
+
+        if (active) {
+          setMessages(Array.isArray(data.messages) ? data.messages : []);
+          setMessagesError("");
+          setRooms((current) =>
+            current.map((room) =>
+              room.id === activeRoomId
+                ? { ...room, ...data.room, unreadCount: 0 }
+                : room,
+            ),
+          );
+        }
+      } catch (error) {
+        if (active) {
+          setMessagesError(
+            getErrorMessage(error, "대화 내용을 불러오지 못했어요."),
+          );
+        }
+      } finally {
+        if (active) {
+          setMessagesLoading(false);
+        }
+      }
+    }
+
+    void loadMessages();
+    const intervalId = window.setInterval(() => void loadMessages(), 5000);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [activeRoomId]);
+
   async function handleCreateRoom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
@@ -112,6 +183,143 @@ export default function ChatLobbyClient({ userName }: { userName: string }) {
     } finally {
       setCreatingRoom(false);
     }
+  }
+
+  async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeRoomId || !draftMessage.trim()) {
+      return;
+    }
+
+    setSendingMessage(true);
+    setMessagesError("");
+
+    try {
+      const response = await fetch(
+        `/api/chat/${encodeURIComponent(activeRoomId)}/messages`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: draftMessage }),
+        },
+      );
+      const data = (await response.json()) as {
+        error?: string;
+        message?: ChatMessage;
+      };
+      if (!response.ok || !data.message) {
+        throw new Error(data.error ?? "메시지를 보내지 못했어요.");
+      }
+
+      const message = data.message;
+      setMessages((current) => [...current, message]);
+      setRooms((current) =>
+        current.map((room) =>
+          room.id === activeRoomId
+            ? {
+                ...room,
+                lastMessage: message.content,
+                time: "방금 전",
+              }
+            : room,
+        ),
+      );
+      setDraftMessage("");
+    } catch (error) {
+      setMessagesError(getErrorMessage(error, "메시지를 보내지 못했어요."));
+    } finally {
+      setSendingMessage(false);
+    }
+  }
+
+  async function handleConfirmTrade() {
+    if (!activeRoomId) {
+      return;
+    }
+
+    setConfirmingTrade(true);
+    setTradeError("");
+    setTradeNotice("");
+    try {
+      const response = await fetch(
+        `/api/chat/${encodeURIComponent(activeRoomId)}/trade`,
+        { method: "POST" },
+      );
+      const data = (await response.json()) as {
+        error?: string;
+        room?: ChatRoom;
+        completed?: boolean;
+      };
+      if (!response.ok || !data.room) {
+        throw new Error(data.error ?? "거래 완료를 확인하지 못했어요.");
+      }
+
+      setRooms((current) =>
+        current.map((room) => (room.id === data.room?.id ? data.room : room)),
+      );
+      setTradeNotice(
+        data.completed
+          ? "양쪽의 거래 완료 확인이 끝났어요. 상대방에게 후기를 남겨주세요."
+          : "거래 완료를 확인했어요. 상대방의 확인을 기다립니다.",
+      );
+    } catch (error) {
+      setTradeError(
+        getErrorMessage(error, "거래 완료를 확인하지 못했어요."),
+      );
+    } finally {
+      setConfirmingTrade(false);
+    }
+  }
+
+  async function handleSubmitReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeRoomId) {
+      return;
+    }
+
+    setSubmittingReview(true);
+    setReviewError("");
+    setReviewNotice("");
+    try {
+      const response = await fetch(
+        `/api/chat/${encodeURIComponent(activeRoomId)}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rating: reviewRating, text: reviewText }),
+        },
+      );
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(data.error ?? "후기를 등록하지 못했어요.");
+      }
+
+      setRooms((current) =>
+        current.map((room) =>
+          room.id === activeRoomId ? { ...room, reviewedByMe: true } : room,
+        ),
+      );
+      setReviewText("");
+      setReviewNotice("후기를 등록했어요. 상대방의 매너온도에 반영됩니다.");
+    } catch (error) {
+      setReviewError(getErrorMessage(error, "후기를 등록하지 못했어요."));
+    } finally {
+      setSubmittingReview(false);
+    }
+  }
+
+  function selectRoom(room: ChatRoom) {
+    if (room.id === activeRoomId) {
+      return;
+    }
+    setActiveRoomId(room.id);
+    setMessages([]);
+    setMessagesLoading(true);
+    setMessagesError("");
+    setTradeError("");
+    setTradeNotice("");
+    setReviewError("");
+    setReviewNotice("");
   }
 
   return (
@@ -259,91 +467,303 @@ export default function ChatLobbyClient({ userName }: { userName: string }) {
             </label>
           </div>
 
-          {roomsError ? (
-            <p
-              aria-live="polite"
-              className="m-4 rounded-lg border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-              role="alert"
-            >
-              {roomsError}
-            </p>
-          ) : null}
-
-          {roomsLoading && rooms.length === 0 ? (
-            <p className="p-8 text-center text-sm text-[#939b91]">
-              채팅 목록을 불러오는 중이에요...
-            </p>
-          ) : visibleRooms.length > 0 ? (
-            <ul className="divide-y divide-[#f0f2ee]">
-              {visibleRooms.map((room) => (
-                <li key={room.id}>
-                  <Link
-                    className="flex items-center gap-3 px-4 py-4 transition hover:bg-[#f8faf7] sm:px-5"
-                    href={`/chatlobby/${encodeURIComponent(room.id)}`}
-                  >
-                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#eff4ed] text-lg font-bold text-[#537354]">
-                      {Array.from(room.peerName)[0] ?? "이"}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-3">
-                        <span className="truncate text-sm font-bold text-[#2f3d33]">
-                          {room.peerName}
-                          <span className="font-normal text-[#8a9387]">
-                            {" "}
-                            · {room.subject}
+            {roomsLoading ? (
+              <div className="p-6 text-center text-sm text-[#939b91]">
+                채팅 목록을 불러오는 중이에요...
+              </div>
+            ) : visibleRooms.length > 0 ? (
+              <ul className="max-h-[520px] divide-y divide-[#f0f2ee] overflow-y-auto">
+                {visibleRooms.map((room) => {
+                  const isActive = room.id === activeRoomId;
+                  const avatar = Array.from(room.peerName)[0] ?? "이";
+                  return (
+                    <li key={room.id}>
+                      <button
+                        aria-current={isActive ? "true" : undefined}
+                        className={`flex w-full items-center gap-3 px-4 py-4 text-left transition ${
+                          isActive ? "bg-[#f0f5ee]" : "hover:bg-[#f8faf7]"
+                        }`}
+                        onClick={() => selectRoom(room)}
+                        type="button"
+                      >
+                        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#eff4ed] font-bold text-[#537354]">
+                          {avatar}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-bold text-[#2f3d33]">
+                              {room.peerName} · {room.subject}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-[#9aa198]">
+                              {room.time}
+                            </span>
+                          </span>
+                          <span className="mt-1 flex items-center justify-between gap-2">
+                            <span className="truncate text-xs text-[#8a9387]">
+                              {room.lastMessage}
+                            </span>
+                            {room.unreadCount > 0 ? (
+                              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#3c7653] text-[10px] font-bold text-white">
+                                {room.unreadCount}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="mt-1 inline-flex rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#798475]">
+                            {room.category}
                           </span>
                         </span>
-                        <span className="shrink-0 text-[10px] text-[#9aa198]">
-                          {room.time}
-                        </span>
-                      </span>
-                      <span className="mt-1 flex items-center justify-between gap-3">
-                        <span className="truncate text-xs text-[#8a9387]">
-                          {room.lastMessage}
-                        </span>
-                        {room.unreadCount > 0 ? (
-                          <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#3c7653] text-[10px] font-bold text-white">
-                            {room.unreadCount}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="mt-1 inline-flex rounded-md bg-[#f3f6f1] px-1.5 py-0.5 text-[10px] font-semibold text-[#798475]">
-                        {room.category}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="px-5 py-14 text-center">
-              <span
-                aria-hidden="true"
-                className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#eff4ed] text-2xl text-[#85a283]"
-              >
-                💬
-              </span>
-              <strong className="mt-3 block text-sm text-[#465044]">
-                {rooms.length === 0
-                  ? "아직 대화가 없어요"
-                  : "검색 결과가 없습니다"}
-              </strong>
-              <p className="mt-1 text-xs leading-5 text-[#939b91]">
-                {rooms.length === 0
-                  ? "새 대화를 시작해 이웃에게 말을 걸어보세요."
-                  : "검색어를 바꿔 다시 찾아보세요."}
-              </p>
-              {rooms.length === 0 ? (
-                <button
-                  className="mt-4 text-xs font-bold text-[#3c7653] hover:underline"
-                  onClick={() => setShowNewRoomForm(true)}
-                  type="button"
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="px-5 py-12 text-center">
+                <span
+                  aria-hidden="true"
+                  className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#eff4ed] text-2xl text-[#85a283]"
                 >
-                  새 대화 시작하기
-                </button>
-              ) : null}
-            </div>
-          )}
+                  💬
+                </span>
+                <strong className="mt-3 block text-sm text-[#465044]">
+                  {rooms.length === 0
+                    ? "아직 대화가 없어요"
+                    : "조건에 맞는 대화가 없어요"}
+                </strong>
+                <p className="mt-1 text-xs leading-5 text-[#939b91]">
+                  {rooms.length === 0
+                    ? "새 대화를 시작해 이웃에게 말을 걸어보세요."
+                    : "검색어나 탭을 바꿔 다시 찾아보세요."}
+                </p>
+                {rooms.length === 0 ? (
+                  <button
+                    className="mt-4 text-xs font-bold text-[#3c7653] hover:underline"
+                    onClick={() => setShowNewRoomForm(true)}
+                    type="button"
+                  >
+                    새 대화 시작하기
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </aside>
+
+          <section
+            aria-label="대화 내용"
+            className="flex min-h-[420px] min-w-0 flex-col"
+          >
+            {activeRoom ? (
+              <>
+                <div className="border-b border-[#edf0eb] px-5 py-4">
+                  <p className="text-sm font-bold text-[#2f3d33]">
+                    {activeRoom.peerName}
+                  </p>
+                  <p className="mt-1 text-xs text-[#8a9387]">
+                    {activeRoom.subject} · {activeRoom.category}
+                  </p>
+                </div>
+
+                <div className="flex-1 space-y-3 overflow-y-auto bg-[#fbfcfa] p-4 sm:p-5">
+                  {messagesLoading && messages.length === 0 ? (
+                    <p className="py-10 text-center text-xs text-[#939b91]">
+                      대화 내용을 불러오는 중이에요...
+                    </p>
+                  ) : messages.length > 0 ? (
+                    messages.map((message) => {
+                      const isMine = message.senderId === userId;
+                      return (
+                        <div
+                          className={`flex ${isMine ? "justify-end" : "justify-start"}`}
+                          key={message.id}
+                        >
+                          <div
+                            className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                              isMine
+                                ? "rounded-br-sm bg-[#3c7653] text-white"
+                                : "rounded-bl-sm border border-[#e9ede7] bg-white text-[#384638]"
+                            }`}
+                          >
+                            {!isMine ? (
+                              <p className="mb-1 text-[10px] font-bold opacity-70">
+                                {message.senderName}
+                              </p>
+                            ) : null}
+                            <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                              {message.content}
+                            </p>
+                            <p
+                              className={`mt-1 text-right text-[10px] ${
+                                isMine ? "text-white/70" : "text-[#9aa198]"
+                              }`}
+                            >
+                              {message.time}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="grid h-full min-h-48 place-items-center text-center">
+                      <p className="text-sm text-[#939b91]">
+                        첫 메시지를 보내 대화를 시작해 보세요.
+                      </p>
+                    </div>
+                  )}
+                  {messagesError ? (
+                    <p aria-live="polite" className="text-center text-xs text-rose-600">
+                      {messagesError}
+                    </p>
+                  ) : null}
+                </div>
+
+                {activeRoom.productId ? (
+                  <section className="border-t border-[#edf0eb] bg-white px-4 py-4 sm:px-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-bold text-[#344236]">
+                          {activeRoom.productTitle || "상품"} 거래 확인
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-[#7b8579]">
+                          {activeRoom.tradeCompletedAt
+                            ? "양쪽이 거래 완료를 확인했어요. 거래 상대에게 후기를 남길 수 있어요."
+                            : "실제 거래가 끝난 뒤 구매자와 판매자가 각각 완료를 확인해 주세요."}
+                        </p>
+                      </div>
+                      {!activeRoom.tradeCompletedAt ? (
+                        <button
+                          className="h-9 shrink-0 rounded-lg bg-[#3c7653] px-3 text-xs font-bold text-white transition hover:bg-[#28583d] disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={confirmingTrade || activeRoom.tradeConfirmedByMe}
+                          onClick={() => void handleConfirmTrade()}
+                          type="button"
+                        >
+                          {confirmingTrade
+                            ? "확인 중..."
+                            : activeRoom.tradeConfirmedByMe
+                              ? "내 확인 완료"
+                              : "거래 완료 확인"}
+                        </button>
+                      ) : null}
+                    </div>
+                    {!activeRoom.tradeCompletedAt ? (
+                      <p className="mt-2 text-xs font-semibold text-[#667164]">
+                        확인 인원 {activeRoom.tradeConfirmations}/2
+                      </p>
+                    ) : activeRoom.reviewedByMe ? (
+                      <p className="mt-3 text-xs font-semibold text-[#3c7653]">
+                        후기를 작성했어요.
+                      </p>
+                    ) : (
+                      <form
+                        className="mt-4 border-t border-[#f0f2ee] pt-4"
+                        onSubmit={handleSubmitReview}
+                      >
+                        <label className="block text-xs font-bold text-[#596653]">
+                          거래 만족도
+                        </label>
+                        <div className="mt-1 flex gap-1">
+                          {[1, 2, 3, 4, 5].map((rating) => (
+                            <button
+                              aria-label={`${rating}점`}
+                              aria-pressed={reviewRating === rating}
+                              className={`text-2xl ${
+                                reviewRating >= rating
+                                  ? "text-[#d6a84b]"
+                                  : "text-[#dfe4dc]"
+                              }`}
+                              key={rating}
+                              onClick={() => setReviewRating(rating)}
+                              type="button"
+                            >
+                              ★
+                            </button>
+                          ))}
+                          <span className="self-center text-xs text-[#8a9387]">
+                            {reviewRating}점
+                          </span>
+                        </div>
+                        <label className="sr-only" htmlFor="trade-review-text">
+                          거래 후기
+                        </label>
+                        <textarea
+                          className="mt-2 min-h-20 w-full resize-y rounded-lg border border-[#e2e8df] px-3 py-2 text-sm outline-none focus:border-[#78a27c]"
+                          id="trade-review-text"
+                          maxLength={1000}
+                          onChange={(event) => setReviewText(event.target.value)}
+                          placeholder="거래 경험을 구체적으로 남겨주세요."
+                          required
+                          value={reviewText}
+                        />
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-[11px] text-[#8a9387]">
+                            {temperatureChange === 0
+                              ? "이 평점은 상대방 매너온도에 변화를 주지 않아요."
+                              : `이 평점은 상대방 매너온도 ${temperatureChange > 0 ? "+" : ""}${temperatureChange.toFixed(1)}°C에 반영돼요.`}{" "}
+                            (0~99°C)
+                          </p>
+                          <button
+                            className="h-9 rounded-lg bg-[#3c7653] px-4 text-xs font-bold text-white transition hover:bg-[#28583d] disabled:opacity-60"
+                            disabled={submittingReview || !reviewText.trim()}
+                            type="submit"
+                          >
+                            {submittingReview ? "등록 중..." : "후기 등록"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                    {tradeNotice || reviewNotice ? (
+                      <p aria-live="polite" className="mt-2 text-xs font-semibold text-[#3c7653]">
+                        {reviewNotice || tradeNotice}
+                      </p>
+                    ) : null}
+                    {tradeError || reviewError ? (
+                      <p aria-live="polite" className="mt-2 text-xs text-rose-600" role="alert">
+                        {reviewError || tradeError}
+                      </p>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                <form
+                  className="flex items-end gap-2 border-t border-[#edf0eb] p-3 sm:p-4"
+                  onSubmit={handleSendMessage}
+                >
+                  <label className="sr-only" htmlFor="chat-message">
+                    메시지 입력
+                  </label>
+                  <textarea
+                    className="max-h-32 min-h-11 flex-1 resize-y rounded-lg border border-[#e2e8df] px-3 py-2.5 text-sm leading-5 outline-none focus:border-[#78a27c]"
+                    id="chat-message"
+                    maxLength={2000}
+                    onChange={(event) => setDraftMessage(event.target.value)}
+                    placeholder="메시지를 입력하세요"
+                    required
+                    value={draftMessage}
+                  />
+                  <button
+                    className="h-11 shrink-0 rounded-lg bg-[#3c7653] px-4 text-sm font-bold text-white transition hover:bg-[#28583d] disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={sendingMessage || !draftMessage.trim()}
+                    type="submit"
+                  >
+                    {sendingMessage ? "전송 중" : "전송"}
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div className="grid flex-1 place-items-center px-6 text-center">
+                <div>
+                  <span
+                    aria-hidden="true"
+                    className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#eff4ed] text-2xl"
+                  >
+                    💬
+                  </span>
+                  <p className="mt-3 text-sm font-semibold text-[#647064]">
+                    대화를 선택하거나 새 대화를 시작해 보세요.
+                  </p>
+                </div>
+              </div>
+            )}
+          </section>
         </section>
 
         <p className="mt-4 text-center text-xs text-[#a0a69d]">

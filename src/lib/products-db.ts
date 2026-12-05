@@ -14,6 +14,7 @@ export type ProductDocument = {
   category: string;
   location: string;
   price: number;
+  views?: number;
   likes?: number;
   icon?: string;
   background?: string;
@@ -41,6 +42,7 @@ function toProduct(doc: WithId<ProductDocument>): Product {
     category: doc.category,
     location: doc.location,
     price: Number(doc.price) || 0,
+    views: Number(doc.views) || 0,
     likes: Number(doc.likes) || 0,
     time: formatRelativeTime(createdAt),
     icon: doc.icon || "📦",
@@ -62,6 +64,17 @@ export async function getProducts(): Promise<Product[]> {
   return docs.map(toProduct);
 }
 
+export async function listAdminProducts(): Promise<Product[]> {
+  await connection();
+  const collection = await getProductsCollection();
+  const docs = await collection
+    .find({})
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(200)
+    .toArray();
+  return docs.map(toProduct);
+}
+
 export async function getProductById(id: string): Promise<Product | null> {
   await connection();
   if (!ObjectId.isValid(id)) {
@@ -71,6 +84,29 @@ export async function getProductById(id: string): Promise<Product | null> {
   const collection = await getProductsCollection();
   const doc = await collection.findOne({ _id: new ObjectId(id) });
   return doc ? toProduct(doc) : null;
+}
+
+export async function incrementProductViews(id: string): Promise<number | null> {
+  await connection();
+  if (!ObjectId.isValid(id)) {
+    return null;
+  }
+
+  const collection = await getProductsCollection();
+  const productId = new ObjectId(id);
+  const result = await collection.updateOne(
+    { _id: productId },
+    { $inc: { views: 1 } },
+  );
+  if (result.matchedCount === 0) {
+    return null;
+  }
+
+  const product = await collection.findOne(
+    { _id: productId },
+    { projection: { views: 1 } },
+  );
+  return product ? Number(product.views) || 0 : null;
 }
 
 export type CreateProductInput = {
@@ -151,6 +187,7 @@ export async function createProduct(input: CreateProductInput): Promise<Product>
     category,
     location,
     price,
+    views: 0,
     description,
     likes: 0,
     sellerId: input.sellerId,
@@ -168,6 +205,7 @@ export async function createProduct(input: CreateProductInput): Promise<Product>
     category,
     location,
     price,
+    views: 0,
     description,
     likes: 0,
     sellerId: input.sellerId,
@@ -281,5 +319,16 @@ export async function deleteProduct(
     _id: new ObjectId(id),
     sellerId,
   });
+  return result.deletedCount === 1;
+}
+
+export async function deleteProductAsAdmin(id: string): Promise<boolean> {
+  await connection();
+  if (!ObjectId.isValid(id)) {
+    return false;
+  }
+
+  const collection = await getProductsCollection();
+  const result = await collection.deleteOne({ _id: new ObjectId(id) });
   return result.deletedCount === 1;
 }

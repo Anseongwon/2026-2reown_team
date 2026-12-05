@@ -7,6 +7,7 @@ export type Product = {
   category: string;
   location: string;
   price: number;
+  views: number;
   likes: number;
   time: string;
   icon: string;
@@ -24,11 +25,80 @@ export type ProductSortOption =
   | "인기순"
   | "낮은 가격순";
 
+export type ProductFilters = {
+  search?: string;
+  category?: string;
+  location?: string;
+  minPrice?: number;
+  maxPrice?: number;
+};
+
+export function getPriceRangeError(minPrice?: number, maxPrice?: number): string {
+  if (
+    [minPrice, maxPrice].some(
+      (price) => price !== undefined && (!Number.isFinite(price) || price < 0),
+    )
+  ) {
+    return "가격은 0 이상의 숫자로 입력해 주세요.";
+  }
+  if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+    return "최대 가격은 최소 가격 이상으로 입력해 주세요.";
+  }
+  return "";
+}
+
+export function filterProducts<T extends Product>(
+  items: T[],
+  filters: ProductFilters = {},
+): T[] {
+  const { search = "", category, location, minPrice, maxPrice } = filters;
+  if (getPriceRangeError(minPrice, maxPrice)) return [];
+
+  const keyword = search.trim().toLowerCase();
+  return items.filter(
+    (product) =>
+      (!category || product.category === category) &&
+      (!location || product.location === location) &&
+      (!keyword ||
+        `${product.title} ${product.category} ${product.location}`
+          .toLowerCase()
+          .includes(keyword)) &&
+      (minPrice === undefined || product.price >= minPrice) &&
+      (maxPrice === undefined || product.price <= maxPrice),
+  );
+}
+
+function getCreatedTime(product: Product): number {
+  const timestamp = Date.parse(product.createdAt);
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
+function getRecommendationScore(product: Product, now: number): number {
+  const ageDays = Math.max(0, (now - getCreatedTime(product)) / 86_400_000);
+  const likes = Number.isFinite(product.likes) ? Math.max(0, product.likes) : 0;
+  const views = Number.isFinite(product.views) ? Math.max(0, product.views) : 0;
+
+  // Favor interest in recent listings, with likes weighted above passive views.
+  return (1 + 3 * Math.log1p(likes) + Math.log1p(views)) / (1 + ageDays / 7);
+}
+
 export function sortProducts<T extends Product>(
   items: T[],
   sort: ProductSortOption,
+  now: number = Date.now(),
 ): T[] {
   switch (sort) {
+    case "추천":
+      return items
+        .map((product) => ({ product, score: getRecommendationScore(product, now) }))
+        .sort(
+          (a, b) =>
+            Number(a.product.status === "sold") - Number(b.product.status === "sold") ||
+            b.score - a.score ||
+            getCreatedTime(b.product) - getCreatedTime(a.product) ||
+            a.product.id.localeCompare(b.product.id),
+        )
+        .map(({ product }) => product);
     case "최신순":
       return [...items].sort(
         (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),

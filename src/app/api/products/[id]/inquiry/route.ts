@@ -80,17 +80,23 @@ export async function POST(request: Request, context: RouteContext) {
     recipientUserId: product.sellerId,
     subject: `상품 문의: ${product.title}`.slice(0, 80),
     category: "거래",
+    productId: product.id,
+    productTitle: product.title,
+    productLocation: product.location,
   });
 
   if ("error" in result) {
     const recipientMissing = result.error === "recipient-not-found";
+    const differentProduct = result.error === "different-product";
     return Response.json(
       {
         error: recipientMissing
           ? "판매자 계정을 찾을 수 없습니다."
-          : "본인 상품에는 문의할 수 없습니다.",
+          : differentProduct
+            ? "같은 대화방이 다른 상품에 연결되어 있습니다. 새 대화 주제로 문의해 주세요."
+            : "본인 상품에는 문의할 수 없습니다.",
       },
-      { status: recipientMissing ? 404 : 400 },
+      { status: recipientMissing ? 404 : differentProduct ? 409 : 400 },
     );
   }
 

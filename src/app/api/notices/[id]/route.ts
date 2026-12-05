@@ -1,11 +1,26 @@
 import { NextResponse } from "next/server";
 import { deleteNotice, updateNotice } from "@/lib/notices";
+import { auth } from "@/auth";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const session = await auth();
+  if (!session?.user.id) {
+    return NextResponse.json(
+      { message: "로그인이 필요합니다." },
+      { status: 401 },
+    );
+  }
+  if (session.user.role !== "admin") {
+    return NextResponse.json(
+      { message: "관리자만 공지사항을 수정할 수 있습니다." },
+      { status: 403 },
+    );
+  }
+
   const body: unknown = await request.json().catch(() => null);
 
   if (
@@ -54,6 +69,20 @@ export async function PATCH(request: Request, context: RouteContext) {
 
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
+    const session = await auth();
+    if (!session?.user.id) {
+      return NextResponse.json(
+        { message: "로그인이 필요합니다." },
+        { status: 401 },
+      );
+    }
+    if (session.user.role !== "admin") {
+      return NextResponse.json(
+        { message: "관리자만 공지사항을 삭제할 수 있습니다." },
+        { status: 403 },
+      );
+    }
+
     const { id } = await context.params;
     const deleted = await deleteNotice(id);
 

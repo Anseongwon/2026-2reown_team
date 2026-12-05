@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { connection } from "next/server";
+import { Suspense } from "react";
 import { listAdminChatRooms } from "@/lib/chat-db";
 
 function formatDate(date: Date) {
@@ -9,8 +9,24 @@ function formatDate(date: Date) {
   }).format(date);
 }
 
-export default async function AdminChatPage() {
-  await connection();
+export default function AdminChatPage() {
+  return (
+    <Suspense
+      fallback={
+        <main
+          aria-busy="true"
+          className="min-h-screen bg-[#f8f9f6] px-5 py-10 text-sm text-[#738071] sm:px-8 sm:py-14"
+        >
+          채팅 내역을 불러오는 중...
+        </main>
+      }
+    >
+      <AdminChatContent />
+    </Suspense>
+  );
+}
+
+async function AdminChatContent() {
   const rooms = await listAdminChatRooms();
 
   return (
@@ -59,7 +75,9 @@ export default async function AdminChatPage() {
                         <span className="rounded-full bg-[#edf3e9] px-3 py-1 text-[11px] font-bold text-[#3c7653]">
                           {room.category}
                         </span>
-                        <h2 className="break-words font-bold">{room.subject}</h2>
+                        <h2 className="break-words font-bold">
+                          {room.subject}
+                        </h2>
                       </div>
                       <p className="mt-2 text-sm text-[#738071]">
                         참여자:{" "}

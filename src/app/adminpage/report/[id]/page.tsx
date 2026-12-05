@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import {
   getReportById,
   type ReportReason,
@@ -38,7 +39,24 @@ function formatDate(date: Date) {
   }).format(date);
 }
 
-export default async function AdminReportDetailPage({ params }: PageProps) {
+export default function AdminReportDetailPage({ params }: PageProps) {
+  return (
+    <Suspense
+      fallback={
+        <main
+          aria-busy="true"
+          className="min-h-screen bg-[#f8f9f6] px-5 py-10 text-sm text-[#738071] sm:px-8 sm:py-14"
+        >
+          신고 내용을 불러오는 중...
+        </main>
+      }
+    >
+      <AdminReportDetailContent params={params} />
+    </Suspense>
+  );
+}
+
+async function AdminReportDetailContent({ params }: PageProps) {
   const { id } = await params;
   const report = await getReportById(id);
 

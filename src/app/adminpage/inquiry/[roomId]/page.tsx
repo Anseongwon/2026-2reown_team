@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { auth } from "@/auth";
 import { getAdminInquiryMessages } from "@/lib/chat-db";
 import InquiryConversation from "./InquiryConversation";
@@ -16,7 +17,24 @@ function formatDate(date: Date) {
   }).format(date);
 }
 
-export default async function AdminInquiryDetailPage({ params }: PageProps) {
+export default function AdminInquiryDetailPage({ params }: PageProps) {
+  return (
+    <Suspense
+      fallback={
+        <main
+          aria-busy="true"
+          className="min-h-screen bg-[#f8f9f6] px-5 py-10 text-sm text-[#738071] sm:px-8 sm:py-14"
+        >
+          문의 내용을 불러오는 중...
+        </main>
+      }
+    >
+      <AdminInquiryDetailContent params={params} />
+    </Suspense>
+  );
+}
+
+async function AdminInquiryDetailContent({ params }: PageProps) {
   const { roomId } = await params;
   const session = await auth();
 

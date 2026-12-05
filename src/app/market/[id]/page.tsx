@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getProductById } from "@/lib/products-db";
 import { formatPrice } from "@/lib/products";
+import { getMannerProfile } from "@/lib/reviews-db";
 import ProductActions from "./ProductActions";
+import ProductViewCount from "./ProductViewCount";
 
 type ProductDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -21,6 +23,9 @@ async function ProductArticle({
     notFound();
   }
 
+  const sellerMannerProfile = product.sellerId
+    ? await getMannerProfile(product.sellerId)
+    : null;
   const images = product.images ?? [];
   const [mainImage, ...otherImages] = images;
   const isSold = product.status === "sold";
@@ -101,6 +106,12 @@ async function ProductArticle({
             <p className="mt-1 text-sm font-semibold text-[#7d887b]">
               ♡ {product.likes}
             </p>
+            <p className="mt-1 text-sm font-semibold text-[#7d887b]">
+              <ProductViewCount
+                initialViews={product.views}
+                productId={product.id}
+              />
+            </p>
           </div>
         </div>
 
@@ -134,6 +145,9 @@ async function ProductArticle({
             <dt className="text-xs font-bold tracking-wide text-[#97a095]">판매자</dt>
             <dd className="mt-1 font-semibold text-[#384037]">
               {product.sellerName || "판매자 정보 없음"}
+              {sellerMannerProfile
+                ? ` · 매너온도 ${sellerMannerProfile.temperature.toFixed(1)}°C`
+                : ""}
             </dd>
           </div>
           <div>

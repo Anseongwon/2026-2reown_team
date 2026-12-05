@@ -101,13 +101,16 @@ export async function POST(request: Request) {
 
   if ("error" in result) {
     const isRecipientMissing = result.error === "recipient-not-found";
+    const isDifferentProduct = result.error === "different-product";
     return Response.json(
       {
         error: isRecipientMissing
           ? "해당 이메일로 가입한 사용자를 찾을 수 없어요."
-          : "본인과는 대화를 시작할 수 없어요.",
+          : isDifferentProduct
+            ? "이 대화방은 다른 상품에 연결되어 있어요."
+            : "본인과는 대화를 시작할 수 없어요.",
       },
-      { status: isRecipientMissing ? 404 : 400 },
+      { status: isRecipientMissing ? 404 : isDifferentProduct ? 409 : 400 },
     );
   }
 

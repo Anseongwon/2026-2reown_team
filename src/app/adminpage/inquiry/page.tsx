@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { listAdminInquiryRooms } from "@/lib/chat-db";
 
 function formatDate(date: Date) {
@@ -8,7 +9,24 @@ function formatDate(date: Date) {
   }).format(date);
 }
 
-export default async function AdminInquiryPage() {
+export default function AdminInquiryPage() {
+  return (
+    <Suspense
+      fallback={
+        <main
+          aria-busy="true"
+          className="min-h-screen bg-[#f8f9f6] px-5 py-10 text-sm text-[#738071] sm:px-8 sm:py-14"
+        >
+          문의 내역을 불러오는 중...
+        </main>
+      }
+    >
+      <AdminInquiryContent />
+    </Suspense>
+  );
+}
+
+async function AdminInquiryContent() {
   const inquiries = await listAdminInquiryRooms();
 
   return (

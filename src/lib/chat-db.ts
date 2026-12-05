@@ -6,6 +6,7 @@ import {
   type Filter,
   type WithId,
 } from "mongodb";
+import { connection } from "next/server";
 import { connectToDatabase } from "./dbconnect";
 import { formatRelativeTime } from "./products";
 import { normalizeEmail } from "./auth-users";
@@ -23,6 +24,12 @@ type ChatRoomDocument = {
   subject: string;
   category: ChatCategory;
   purpose?: "admin-inquiry";
+  productId?: string;
+  productTitle?: string;
+  productLocation?: string;
+  tradeConfirmedBy?: string[];
+  tradeCompletedAt?: Date;
+  reviewedBy?: string[];
   createdAt: Date;
   updatedAt: Date;
   lastMessage: string;
@@ -43,6 +50,12 @@ export type ChatRoomSummary = {
   peerName: string;
   subject: string;
   category: ChatCategory;
+  productId: string | null;
+  productTitle: string | null;
+  tradeConfirmations: number;
+  tradeConfirmedByMe: boolean;
+  tradeCompletedAt: string | null;
+  reviewedByMe: boolean;
   lastMessage: string;
   time: string;
   unreadCount: number;
@@ -111,6 +124,12 @@ function toChatRoom(
     peerName: peer?.name ?? "reown 이웃",
     subject: room.subject,
     category: room.category,
+    productId: room.productId ?? null,
+    productTitle: room.productTitle ?? null,
+    tradeConfirmations: room.tradeConfirmedBy?.length ?? 0,
+    tradeConfirmedByMe: room.tradeConfirmedBy?.includes(currentUserId) ?? false,
+    tradeCompletedAt: room.tradeCompletedAt?.toISOString() ?? null,
+    reviewedByMe: room.reviewedBy?.includes(currentUserId) ?? false,
     lastMessage: room.lastMessage,
     time: room.lastMessageAt
       ? formatRelativeTime(room.lastMessageAt)
@@ -142,6 +161,7 @@ function toAdminChatMessage(
 }
 
 export async function listAdminInquiryRooms(): Promise<AdminChatRoom[]> {
+  await connection();
   const { db } = await connectToDatabase();
   const rooms = db.collection<ChatRoomDocument>("chat_rooms");
   await rooms.createIndex(
@@ -166,6 +186,7 @@ export async function getAdminInquiryMessages(
     return null;
   }
 
+  await connection();
   const { db } = await connectToDatabase();
   const room = await db.collection<ChatRoomDocument>("chat_rooms").findOne({
     _id: new ObjectId(roomId),
@@ -188,6 +209,7 @@ export async function getAdminInquiryMessages(
 }
 
 export async function listAdminChatRooms(): Promise<AdminChatRoom[]> {
+  await connection();
   const { db } = await connectToDatabase();
   const rooms = db.collection<ChatRoomDocument>("chat_rooms");
   await rooms.createIndex(
@@ -212,6 +234,7 @@ export async function getAdminChatMessages(
     return null;
   }
 
+  await connection();
   const { db } = await connectToDatabase();
   const room = await db.collection<ChatRoomDocument>("chat_rooms").findOne({
     _id: new ObjectId(roomId),
@@ -256,7 +279,12 @@ export async function startChatRoom(input: {
   category: ChatCategory;
 }): Promise<
   | { room: ChatRoomSummary; created: boolean }
-  | { error: "recipient-not-found" | "cannot-chat-with-self" }
+  | {
+      error:
+        | "recipient-not-found"
+        | "cannot-chat-with-self"
+        | "different-product";
+    }
 > {
   const { db } = await connectToDatabase();
   const users = db.collection<{ name: string; email: string }>("users");
@@ -335,9 +363,17 @@ export async function startChatRoomWithUser(input: {
   recipientUserId: string;
   subject: string;
   category: ChatCategory;
+  productId?: string;
+  productTitle?: string;
+  productLocation?: string;
 }): Promise<
   | { room: ChatRoomSummary; created: boolean }
-  | { error: "recipient-not-found" | "cannot-chat-with-self" }
+  | {
+      error:
+        | "recipient-not-found"
+        | "cannot-chat-with-self"
+        | "different-product";
+    }
 > {
   if (!ObjectId.isValid(input.recipientUserId)) {
     return { error: "recipient-not-found" };
@@ -365,11 +401,19 @@ async function createChatRoom(
     subject: string;
     category: ChatCategory;
     purpose?: "admin-inquiry";
+    productId?: string;
+    productTitle?: string;
+    productLocation?: string;
   },
   recipient: { userId: string; name: string },
 ): Promise<
   | { room: ChatRoomSummary; created: boolean }
-  | { error: "recipient-not-found" | "cannot-chat-with-self" }
+  | {
+      error:
+        | "recipient-not-found"
+        | "cannot-chat-with-self"
+        | "different-product";
+    }
 > {
   if (recipient.userId === input.currentUserId) {
     return { error: "cannot-chat-with-self" };
@@ -394,6 +438,33 @@ async function createChatRoom(
 
   const existing = await rooms.findOne({ participantKey });
   if (existing) {
+    if (
+      input.productId &&
+      existing.productId &&
+      existing.productId !== input.productId
+    ) {
+      return { error: "different-product" };
+    }
+    if (input.productId && !existing.productId) {
+      await rooms.updateOne(
+        { _id: existing._id, productId: { $exists: false } },
+        {
+          $set: {
+            productId: input.productId,
+            productTitle: input.productTitle,
+            productLocation: input.productLocation,
+          },
+        },
+      );
+      const linkedRoom = await rooms.findOne({ _id: existing._id });
+      if (!linkedRoom || linkedRoom.productId !== input.productId) {
+        return { error: "different-product" };
+      }
+      return {
+        room: toChatRoom(linkedRoom, input.currentUserId),
+        created: false,
+      };
+    }
     return {
       room: toChatRoom(existing, input.currentUserId),
       created: false,
@@ -407,6 +478,13 @@ async function createChatRoom(
     subject: input.subject,
     category: input.category,
     ...(input.purpose ? { purpose: input.purpose } : {}),
+    ...(input.productId
+      ? {
+          productId: input.productId,
+          productTitle: input.productTitle,
+          productLocation: input.productLocation,
+        }
+      : {}),
     createdAt: now,
     updatedAt: now,
     lastMessage: "대화를 시작해 보세요.",
@@ -429,12 +507,174 @@ async function createChatRoom(
     if (!concurrentRoom) {
       throw error;
     }
+    if (
+      input.productId &&
+      concurrentRoom.productId &&
+      concurrentRoom.productId !== input.productId
+    ) {
+      return { error: "different-product" };
+    }
+    if (input.productId && !concurrentRoom.productId) {
+      await rooms.updateOne(
+        { _id: concurrentRoom._id, productId: { $exists: false } },
+        {
+          $set: {
+            productId: input.productId,
+            productTitle: input.productTitle,
+            productLocation: input.productLocation,
+          },
+        },
+      );
+      const linkedRoom = await rooms.findOne({ _id: concurrentRoom._id });
+      if (!linkedRoom || linkedRoom.productId !== input.productId) {
+        return { error: "different-product" };
+      }
+      return {
+        room: toChatRoom(linkedRoom, input.currentUserId),
+        created: false,
+      };
+    }
 
     return {
       room: toChatRoom(concurrentRoom, input.currentUserId),
       created: false,
     };
   }
+}
+
+export type TradeConfirmationError =
+  | "invalid-room"
+  | "room-not-found"
+  | "not-product-chat"
+  | "product-not-found"
+  | "seller-not-in-room"
+  | "product-already-traded";
+
+type TradeProductDocument = {
+  sellerId?: string;
+  status?: "selling" | "sold";
+  buyerId?: string;
+  tradeRoomId?: ObjectId;
+  tradeCompletedAt?: Date;
+};
+
+export async function confirmProductTrade(
+  roomId: string,
+  currentUserId: string,
+): Promise<
+  | { room: ChatRoomSummary; completed: boolean }
+  | { error: TradeConfirmationError }
+> {
+  if (!ObjectId.isValid(roomId)) {
+    return { error: "invalid-room" };
+  }
+
+  const { db } = await connectToDatabase();
+  const rooms = db.collection<ChatRoomDocument>("chat_rooms");
+  const roomObjectId = new ObjectId(roomId);
+  const room = await rooms.findOne({
+    _id: roomObjectId,
+    "participants.userId": currentUserId,
+  });
+  if (!room) {
+    return { error: "room-not-found" };
+  }
+  if (!room.productId || !ObjectId.isValid(room.productId)) {
+    return { error: "not-product-chat" };
+  }
+
+  const products = db.collection<TradeProductDocument>("products");
+  const productObjectId = new ObjectId(room.productId);
+  const product = await products.findOne({ _id: productObjectId });
+  if (!product) {
+    return { error: "product-not-found" };
+  }
+
+  const participantIds = room.participants.map(
+    (participant) => participant.userId,
+  );
+  if (
+    participantIds.length !== 2 ||
+    !product.sellerId ||
+    !participantIds.includes(product.sellerId)
+  ) {
+    return { error: "seller-not-in-room" };
+  }
+
+  if (room.tradeCompletedAt) {
+    return {
+      room: toChatRoom(room, currentUserId),
+      completed: true,
+    };
+  }
+
+  await rooms.updateOne(
+    {
+      _id: roomObjectId,
+      productId: room.productId,
+      tradeCompletedAt: { $exists: false },
+      "participants.userId": currentUserId,
+    },
+    { $addToSet: { tradeConfirmedBy: currentUserId } },
+  );
+  const confirmedRoom = await rooms.findOne({ _id: roomObjectId });
+  if (!confirmedRoom) {
+    return { error: "room-not-found" };
+  }
+
+  const allConfirmed = participantIds.every((participantId) =>
+    confirmedRoom.tradeConfirmedBy?.includes(participantId),
+  );
+  if (!allConfirmed) {
+    return {
+      room: toChatRoom(confirmedRoom, currentUserId),
+      completed: false,
+    };
+  }
+
+  const buyerId = participantIds.find(
+    (participantId) => participantId !== product.sellerId,
+  );
+  if (!buyerId) {
+    return { error: "seller-not-in-room" };
+  }
+
+  const completedAt = new Date();
+  const productResult = await products.updateOne(
+    {
+      _id: productObjectId,
+      sellerId: product.sellerId,
+      $or: [
+        { tradeRoomId: { $exists: false } },
+        { tradeRoomId: roomObjectId },
+      ],
+    },
+    {
+      $set: {
+        status: "sold",
+        buyerId,
+        tradeRoomId: roomObjectId,
+        tradeCompletedAt: completedAt,
+      },
+    },
+  );
+  if (productResult.matchedCount === 0) {
+    return { error: "product-already-traded" };
+  }
+
+  await rooms.updateOne(
+    { _id: roomObjectId, tradeCompletedAt: { $exists: false } },
+    { $set: { tradeCompletedAt: completedAt } },
+  );
+  const completedRoom = await rooms.findOne({ _id: roomObjectId });
+  if (!completedRoom) {
+    return { error: "room-not-found" };
+  }
+
+  return {
+    room: toChatRoom(completedRoom, currentUserId),
+    completed: Boolean(completedRoom.tradeCompletedAt),
+  };
 }
 
 export async function listChatMessages(

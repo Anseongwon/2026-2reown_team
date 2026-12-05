@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import {
   listReports,
   type ReportReason,
@@ -33,7 +34,24 @@ function formatDate(date: Date) {
   }).format(date);
 }
 
-export default async function AdminReportPage() {
+export default function AdminReportPage() {
+  return (
+    <Suspense
+      fallback={
+        <main
+          aria-busy="true"
+          className="min-h-screen bg-[#f8f9f6] px-5 py-10 text-sm text-[#738071] sm:px-8 sm:py-14"
+        >
+          신고 목록을 불러오는 중...
+        </main>
+      }
+    >
+      <AdminReportContent />
+    </Suspense>
+  );
+}
+
+async function AdminReportContent() {
   const reports = await listReports();
 
   return (

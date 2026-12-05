@@ -1,6 +1,7 @@
 import "server-only";
 
 import { ObjectId } from "mongodb";
+import { connection } from "next/server";
 import { connectToDatabase } from "./dbconnect";
 
 export type ReportTargetType = "product" | "user" | "post";
@@ -49,6 +50,7 @@ export async function createReport(
 }
 
 export async function listReports(): Promise<ReportRecord[]> {
+  await connection();
   const { db } = await connectToDatabase();
   const reports = db.collection<ReportDocument>("reports");
   await reports.createIndex({ createdAt: -1 }, { name: "created_at_desc" });
@@ -62,6 +64,7 @@ export async function getReportById(id: string): Promise<ReportRecord | null> {
     return null;
   }
 
+  await connection();
   const { db } = await connectToDatabase();
   const report = await db
     .collection<ReportDocument>("reports")

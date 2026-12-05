@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 import { createNotice, getNotices } from "@/lib/notices";
+import { auth } from "@/auth";
 
 export async function GET() {
   try {
@@ -16,6 +17,20 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const session = await auth();
+    if (!session?.user.id) {
+      return NextResponse.json(
+        { message: "로그인이 필요합니다." },
+        { status: 401 },
+      );
+    }
+    if (session.user.role !== "admin") {
+      return NextResponse.json(
+        { message: "관리자만 공지사항을 작성할 수 있습니다." },
+        { status: 403 },
+      );
+    }
+
     const body = (await request.json()) as {
       category?: unknown;
       title?: unknown;

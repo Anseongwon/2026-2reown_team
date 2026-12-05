@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { listAdminUsers } from "@/lib/admin-users";
 import UserAccountActions from "./UserAccountActions";
 
@@ -15,7 +16,24 @@ function formatDate(date: Date) {
   }).format(date);
 }
 
-export default async function AdminUserPage() {
+export default function AdminUserPage() {
+  return (
+    <Suspense
+      fallback={
+        <main
+          aria-busy="true"
+          className="min-h-screen bg-[#f8f9f6] px-5 py-10 text-sm text-[#738071] sm:px-8 sm:py-14"
+        >
+          회원 목록을 불러오는 중...
+        </main>
+      }
+    >
+      <AdminUserContent />
+    </Suspense>
+  );
+}
+
+async function AdminUserContent() {
   const users = await listAdminUsers();
 
   return (
