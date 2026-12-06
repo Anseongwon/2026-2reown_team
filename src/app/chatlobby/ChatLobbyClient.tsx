@@ -173,13 +173,13 @@ export default function ChatLobbyClient({
           setMessagesError('')
           setRooms((current) =>
             current.map((room) =>
-              room.id === activeRoomId ? { ...room, ...data.room } : room,
+              room.id === roomId ? { ...room, ...data.room } : room,
             ),
           )
           const last = items.at(-1)
           if (last && data.room?.unreadCount) {
             const read = await fetch(
-              `/api/chat/${encodeURIComponent(activeRoomId)}/messages`,
+              `/api/chat/${encodeURIComponent(roomId)}/messages`,
               {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
@@ -192,7 +192,7 @@ export default function ChatLobbyClient({
               }
               setRooms((current) =>
                 current.map((room) =>
-                  room.id === activeRoomId
+                  room.id === roomId
                     ? { ...room, unreadCount: receipt.unread }
                     : room,
                 ),
