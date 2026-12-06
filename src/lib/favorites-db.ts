@@ -54,6 +54,11 @@ export async function setFavorite(userId: string, productId: string, favorited: 
 }
 
 export async function countFavorites(productId: string) {
+  const favorites = await indexedFavoritesForCounts();
+  return favorites.countDocuments({ productId: new ObjectId(productId) });
+}
+
+async function indexedFavoritesForCounts() {
   const { db } = await connectToDatabase();
   const favorites = db.collection<Favorite>("favorites");
   countIndexReady ??= favorites.createIndex({ productId: 1 }).catch((error) => {
@@ -61,5 +66,17 @@ export async function countFavorites(productId: string) {
     throw error;
   });
   await countIndexReady;
-  return favorites.countDocuments({ productId: new ObjectId(productId) });
+  return favorites;
+}
+
+export async function countFavoritesByProduct(productIds: ObjectId[]) {
+  const counts = new Map<string, number>();
+  if (!productIds.length) return counts;
+  const favorites = await indexedFavoritesForCounts();
+  const rows = await favorites.aggregate<{ _id: ObjectId; count: number }>([
+    { $match: { productId: { $in: productIds } } },
+    { $group: { _id: "$productId", count: { $sum: 1 } } },
+  ]).toArray();
+  for (const row of rows) counts.set(row._id.toHexString(), row.count);
+  return counts;
 }

@@ -3,6 +3,7 @@ import "server-only";
 import { ObjectId, type Collection, type WithId } from "mongodb";
 import { connection } from "next/server";
 import { connectToDatabase } from "./dbconnect";
+import { countFavorites, countFavoritesByProduct } from "./favorites-db";
 import {
   formatRelativeTime,
   type Product,
@@ -57,11 +58,21 @@ function toProduct(doc: WithId<ProductDocument>): Product {
   };
 }
 
+async function toProductsWithFavoriteCounts(docs: WithId<ProductDocument>[]) {
+  const counts = await countFavoritesByProduct(docs.map(({ _id }) => _id));
+  return docs.map((doc) => toProduct({ ...doc, likes: counts.get(doc._id.toHexString()) ?? 0 }));
+}
+
+async function toProductWithFavoriteCount(doc: WithId<ProductDocument>) {
+  const likes = await countFavorites(doc._id.toHexString());
+  return toProduct({ ...doc, likes });
+}
+
 export async function getProducts(): Promise<Product[]> {
   await connection();
   const collection = await getProductsCollection();
   const docs = await collection.find({}).sort({ createdAt: -1, _id: -1 }).toArray();
-  return docs.map(toProduct);
+  return toProductsWithFavoriteCounts(docs);
 }
 
 export async function listAdminProducts(): Promise<Product[]> {
@@ -72,7 +83,7 @@ export async function listAdminProducts(): Promise<Product[]> {
     .sort({ createdAt: -1, _id: -1 })
     .limit(200)
     .toArray();
-  return docs.map(toProduct);
+  return toProductsWithFavoriteCounts(docs);
 }
 
 export async function getProductById(id: string): Promise<Product | null> {
@@ -83,7 +94,7 @@ export async function getProductById(id: string): Promise<Product | null> {
 
   const collection = await getProductsCollection();
   const doc = await collection.findOne({ _id: new ObjectId(id) });
-  return doc ? toProduct(doc) : null;
+  return doc ? toProductWithFavoriteCount(doc) : null;
 }
 
 export async function incrementProductViews(id: string): Promise<number | null> {
@@ -274,7 +285,7 @@ export async function updateProduct(
     return null;
   }
 
-  return toProduct({ ...updated, _id: existing._id });
+  return toProductWithFavoriteCount({ ...updated, _id: existing._id });
 }
 
 export async function updateProductStatus(
@@ -302,7 +313,7 @@ export async function updateProductStatus(
     return null;
   }
 
-  return toProduct({ ...existing, _id: existing._id, status: nextStatus });
+  return toProductWithFavoriteCount({ ...existing, _id: existing._id, status: nextStatus });
 }
 
 export async function deleteProduct(

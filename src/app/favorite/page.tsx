@@ -23,7 +23,7 @@ export default function FavoritePage() {
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const { favorites, toggleFavorite, error } = useFavorites();
+  const { favorites, favoriteCounts, toggleFavorite, error } = useFavorites();
 
   useEffect(() => {
     let active = true;
@@ -227,7 +227,7 @@ export default function FavoritePage() {
                     <div className="mt-3 flex justify-between border-t border-[#f0f1ee] pt-2 text-[10px] text-[#a0a69d]">
                       <span>{product.time}</span>
                       <span className="font-semibold text-rose-500">
-                        ♥ {product.likes + Number(favorites.includes(product.id))}
+                        ♥ {favoriteCounts[product.id] ?? product.likes}
                       </span>
                     </div>
                   </div>

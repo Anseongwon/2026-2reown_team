@@ -33,6 +33,7 @@ export default function MarketPage() {
   const priceRangeError = getPriceRangeError(minPriceValue, maxPriceValue);
   const {
     favorites,
+    favoriteCounts,
     toggleFavorite,
     error: favoriteError,
   } = useFavorites();
@@ -86,8 +87,11 @@ export default function MarketPage() {
       maxPrice: maxPriceValue,
     });
 
-    return sortProducts(filtered, activeSort, now);
-  }, [activeSort, products, search, selectedCategory, selectedRegion, minPriceValue, maxPriceValue, now]);
+    const current = filtered.map((product) => favoriteCounts[product.id] === undefined
+      ? product
+      : { ...product, likes: favoriteCounts[product.id] });
+    return sortProducts(current, activeSort, now);
+  }, [activeSort, products, search, selectedCategory, selectedRegion, minPriceValue, maxPriceValue, now, favoriteCounts]);
 
   function resetFilters() {
     setSearch("");
@@ -412,7 +416,7 @@ export default function MarketPage() {
                           <span className="flex items-center gap-2">
                             <span>조회 {product.views.toLocaleString("ko-KR")}</span>
                             <span className={isFavorite ? "font-bold text-rose-500" : ""}>
-                              {isFavorite ? "♥" : "♡"} {product.likes + Number(isFavorite)}
+                              {isFavorite ? "♥" : "♡"} {product.likes}
                             </span>
                           </span>
                         </div>

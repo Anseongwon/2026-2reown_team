@@ -25,7 +25,7 @@ export default function Home() {
   const [selectedCategory, setSelectedCategory] = useState('전체')
   const [selectedRegion, setSelectedRegion] = useState(allRegionsLabel)
   const [activeSort, setActiveSort] = useState<SortOption>('추천')
-  const { favorites, toggleFavorite, error: favoriteError } = useFavorites()
+  const { favorites, favoriteCounts, toggleFavorite, error: favoriteError } = useFavorites()
 
   useEffect(() => {
     let active = true
@@ -83,8 +83,9 @@ export default function Home() {
       return matchesCategory && matchesRegion && matchesSearch
     })
 
-    return sortProducts(filtered, activeSort, now)
-  }, [activeSort, products, search, selectedCategory, selectedRegion, now])
+    const current = filtered.map((product) => ({ ...product, likes: favoriteCounts[product.id] ?? product.likes }))
+    return sortProducts(current, activeSort, now)
+  }, [activeSort, products, search, selectedCategory, selectedRegion, now, favoriteCounts])
 
   const featuredProduct = products[0]
 
@@ -347,7 +348,7 @@ export default function Home() {
                           }
                         >
                           {isFavorite ? '♥' : '♡'}{' '}
-                          {product.likes + Number(isFavorite)}
+                          {product.likes}
                         </span>
                       </div>
                     </div>

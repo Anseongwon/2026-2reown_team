@@ -3,29 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
-type ChatCategory = "거래" | "동네" | "문의";
-
-type ChatRoom = {
-  id: string;
-  peerName: string;
-  subject: string;
-  category: ChatCategory;
-  lastMessage: string;
-  time: string;
-  unreadCount: number;
-};
-
-type ChatMessage = {
-  id: string;
-  senderId: string;
-  senderName: string;
-  content: string;
-  time: string;
-};
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
+import { CHAT_MAX_CHARACTERS, isChatText, limitChatDraft } from "@/lib/chat-input";
+import { appendChatMessage, getErrorMessage, postChatMessage, useChatFeed } from "@/lib/use-chat-feed";
 
 export default function ChatConversationClient({
   roomId,
@@ -36,12 +15,10 @@ export default function ChatConversationClient({
   userId: string;
   userName: string;
 }) {
-  const [rooms, setRooms] = useState<ChatRoom[]>([]);
-  const [roomsLoading, setRoomsLoading] = useState(true);
-  const [roomsError, setRoomsError] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(true);
-  const [messagesError, setMessagesError] = useState("");
+  const {
+    rooms, setRooms, roomsLoading, roomsError,
+    messages, setMessages, messagesLoading, messagesError, setMessagesError,
+  } = useChatFeed(roomId);
   const [search, setSearch] = useState("");
   const [draftMessage, setDraftMessage] = useState("");
   const [sendingMessage, setSendingMessage] = useState(false);
@@ -60,134 +37,6 @@ export default function ChatConversationClient({
   }, [rooms, search]);
   const latestMessageId = messages.at(-1)?.id;
 
-  useEffect(() => {
-    let active = true;
-    let loading = false;
-
-    async function loadRooms() {
-      if (loading || !active) return;
-      loading = true;
-      try {
-        const response = await fetch("/api/chat", { cache: "no-store" });
-        const data = (await response.json()) as {
-          error?: string;
-          rooms?: ChatRoom[];
-        };
-        if (!response.ok) {
-          throw new Error(data.error ?? "채팅 목록을 불러오지 못했어요.");
-        }
-
-        if (active) {
-          setRooms(Array.isArray(data.rooms) ? data.rooms : []);
-          setRoomsError("");
-        }
-      } catch (error) {
-        if (active) {
-          setRoomsError(
-            getErrorMessage(error, "채팅 목록을 불러오지 못했어요."),
-          );
-        }
-      } finally {
-        loading = false;
-        if (active) {
-          setRoomsLoading(false);
-        }
-      }
-    }
-
-    void loadRooms();
-    const stream = new EventSource("/api/chat/events");
-    stream.onmessage = (event: MessageEvent<string>) => {
-      try {
-        const payload = JSON.parse(event.data) as { roomId?: string };
-        if (typeof payload.roomId !== "string") return;
-        window.dispatchEvent(new CustomEvent("reown-chat-update", { detail: payload.roomId }));
-        void loadRooms();
-      } catch {
-        // The regular refresh recovers missed updates.
-      }
-    };
-    const intervalId = window.setInterval(() => void loadRooms(), 10000);
-
-    return () => {
-      active = false;
-      stream.close();
-      window.clearInterval(intervalId);
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    let loading = false;
-
-    async function loadMessages() {
-      if (loading || !active) return;
-      loading = true;
-      try {
-        const response = await fetch(
-          `/api/chat/${encodeURIComponent(roomId)}/messages`,
-          { cache: "no-store" },
-        );
-        const data = (await response.json()) as {
-          error?: string;
-          messages?: ChatMessage[];
-          room?: ChatRoom;
-        };
-        if (!response.ok) {
-          throw new Error(data.error ?? "대화 내용을 불러오지 못했어요.");
-        }
-
-        if (active) {
-          const items = Array.isArray(data.messages) ? data.messages : [];
-          setMessages(items);
-          setMessagesError("");
-          setRooms((current) =>
-            current.map((room) =>
-              room.id === roomId ? { ...room, ...data.room } : room,
-            ),
-          );
-          const last = items.at(-1);
-          if (last && data.room?.unreadCount) {
-            const read = await fetch(`/api/chat/${encodeURIComponent(roomId)}/messages`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ throughId: last.id }),
-            });
-            if (active && read.ok) {
-              const { receipt } = await read.json() as { receipt: { unread: number } };
-              setRooms((current) => current.map((room) => room.id === roomId
-                ? { ...room, unreadCount: receipt.unread }
-                : room));
-            }
-          }
-        }
-      } catch (error) {
-        if (active) {
-          setMessagesError(
-            getErrorMessage(error, "대화 내용을 불러오지 못했어요."),
-          );
-        }
-      } finally {
-        loading = false;
-        if (active) {
-          setMessagesLoading(false);
-        }
-      }
-    }
-
-    void loadMessages();
-    const onChatUpdate = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === roomId) void loadMessages();
-    };
-    window.addEventListener("reown-chat-update", onChatUpdate);
-    const intervalId = window.setInterval(() => void loadMessages(), 5000);
-
-    return () => {
-      active = false;
-      window.removeEventListener("reown-chat-update", onChatUpdate);
-      window.clearInterval(intervalId);
-    };
-  }, [roomId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -196,7 +45,7 @@ export default function ChatConversationClient({
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draftMessage.trim();
-    if (!content || sendingMessage) {
+    if (!isChatText(content) || sendingMessage) {
       return;
     }
 
@@ -204,24 +53,8 @@ export default function ChatConversationClient({
     setMessagesError("");
 
     try {
-      const response = await fetch(
-        `/api/chat/${encodeURIComponent(roomId)}/messages`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content }),
-        },
-      );
-      const data = (await response.json()) as {
-        error?: string;
-        message?: ChatMessage;
-      };
-      if (!response.ok || !data.message) {
-        throw new Error(data.error ?? "메시지를 보내지 못했어요.");
-      }
-
-      const message = data.message;
-      setMessages((current) => current.some(({ id }) => id === message.id) ? current : [...current, message]);
+      const message = await postChatMessage(roomId, content);
+      setMessages((current) => appendChatMessage(current, message));
       setRooms((current) =>
         current.map((room) =>
           room.id === roomId
@@ -461,8 +294,8 @@ export default function ChatConversationClient({
               <textarea
                 className="max-h-36 min-h-11 flex-1 resize-none rounded-xl border border-[#e2e8df] bg-[#fbfcfa] px-3 py-2.5 text-sm leading-5 outline-none focus:border-[#78a27c]"
                 id="chat-message"
-                maxLength={1000}
-                onChange={(event) => setDraftMessage(event.target.value)}
+                maxLength={CHAT_MAX_CHARACTERS * 2}
+                onChange={(event) => setDraftMessage(limitChatDraft(event.target.value))}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
@@ -475,7 +308,7 @@ export default function ChatConversationClient({
               <button
                 className="h-11 shrink-0 rounded-xl bg-[#3c7653] px-4 text-sm font-bold text-white transition hover:bg-[#28583d] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={
-                  sendingMessage || messagesLoading || !draftMessage.trim()
+                  sendingMessage || messagesLoading || !isChatText(draftMessage.trim())
                 }
                 type="submit"
               >

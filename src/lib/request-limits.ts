@@ -1,19 +1,16 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { isIP } from "node:net";
 import { MongoServerError } from "mongodb";
 import { connectToDatabase } from "./dbconnect";
+import { clientIpFromTrustedHeader } from "./client-ip";
 
 type RequestBudget = { _id: string; count: number; expiresAt: Date };
 let indexReady: Promise<unknown> | undefined;
 
 // Set this only to a header the deployment proxy overwrites for every request.
 export function trustedClientIp(request: Request): string | null {
-  const header = process.env.AUTH_CLIENT_IP_HEADER?.trim();
-  if (!header) return null;
-  const value = request.headers.get(header)?.trim();
-  return value && isIP(value) ? value : null;
+  return clientIpFromTrustedHeader(request.headers, process.env.AUTH_CLIENT_IP_HEADER);
 }
 
 export async function consumeBudget(scope: string, key: string, limit: number, windowSeconds: number) {

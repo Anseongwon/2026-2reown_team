@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:products": "node --test --test-isolation=none scripts/products.test.mjs",
+    "test:backend": "node --test scripts/backend.test.mjs",
     "admin:grant": "node --env-file-if-exists=.env.local scripts/grant-admin.mjs"
   },
   "dependencies": {

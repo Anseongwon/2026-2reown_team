@@ -1,5 +1,7 @@
 "use client";
 
+import { CHAT_MAX_CHARACTERS, countChatCharacters, isChatText, limitChatDraft } from "@/lib/chat-input";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -202,17 +204,17 @@ export default function InquiryClient({ userId }: { userId: string }) {
             <textarea
               className="min-h-32 w-full resize-y rounded-xl border border-[#dfe6dc] bg-[#fcfdfb] p-4 text-sm outline-none transition placeholder:text-[#a0a89e] focus:border-[#7da17d] focus:ring-2 focus:ring-[#7da17d]/15"
               id="inquiry-content"
-              maxLength={2000}
-              onChange={(event) => setDraft(event.target.value)}
+              maxLength={CHAT_MAX_CHARACTERS * 2}
+              onChange={(event) => setDraft(limitChatDraft(event.target.value))}
               placeholder="관리자에게 전달할 내용을 입력해 주세요."
               required
               value={draft}
             />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-[#8a9387]">{draft.length}/2,000자</p>
+              <p className="text-xs text-[#8a9387]">{countChatCharacters(draft)}/{CHAT_MAX_CHARACTERS.toLocaleString("ko-KR")}자</p>
               <button
                 className="rounded-xl bg-[#315d3d] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#274b31] disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={sending || !draft.trim()}
+                disabled={sending || !isChatText(draft)}
                 type="submit"
               >
                 {sending ? "전송 중..." : "관리자에게 문의 보내기"}

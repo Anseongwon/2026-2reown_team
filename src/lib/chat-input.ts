@@ -1,6 +1,16 @@
+export const CHAT_MAX_CHARACTERS = 1000;
+
+export function countChatCharacters(value: string) {
+  return [...value].length;
+}
+
+export function limitChatDraft(value: string) {
+  return value.length <= CHAT_MAX_CHARACTERS ? value : [...value].slice(0, CHAT_MAX_CHARACTERS).join("");
+}
+
 export function isChatText(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 2000 &&
-    value.trim().length > 0 && !/[\u0000\uD800-\uDFFF]/u.test(value) && [...value].length <= 1000;
+  return typeof value === "string" && value.length <= CHAT_MAX_CHARACTERS * 2 &&
+    value.trim().length > 0 && !/[\u0000\uD800-\uDFFF]/u.test(value) && countChatCharacters(value) <= CHAT_MAX_CHARACTERS;
 }
 
 export async function readChatJson(request: Request): Promise<unknown> {
