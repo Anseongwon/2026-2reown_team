@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { auth } from "@/auth";
 import { getNoticeById } from "@/lib/notices";
 import DeleteNoticeButton from "./DeleteNoticeButton";
 
@@ -15,6 +16,9 @@ async function NoticeArticle({ params }: { params: Promise<{ id: string }> }) {
   if (!notice) {
     notFound();
   }
+
+  const session = await auth();
+  const isAdmin = Boolean(session?.user.id && session.user.role === "admin");
 
   return (
     <article className="rounded-3xl border border-[#e7ece5] bg-white p-6 shadow-[0_14px_40px_rgba(63,95,71,0.05)] sm:p-10">
@@ -45,13 +49,17 @@ async function NoticeArticle({ params }: { params: Promise<{ id: string }> }) {
         >
           공지 목록 보기
         </Link>
-        <Link
-          className="inline-flex h-11 items-center justify-center rounded-lg border border-[#dce6da] px-5 text-sm font-semibold text-[#687367] transition hover:bg-[#f8faf7]"
-          href={`/notice/${notice.id}/edit`}
-        >
-          편집
-        </Link>
-        <DeleteNoticeButton noticeId={notice.id} />
+        {isAdmin ? (
+          <>
+            <Link
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-[#dce6da] px-5 text-sm font-semibold text-[#687367] transition hover:bg-[#f8faf7]"
+              href={`/notice/${notice.id}/edit`}
+            >
+              편집
+            </Link>
+            <DeleteNoticeButton noticeId={notice.id} />
+          </>
+        ) : null}
       </div>
     </article>
   );

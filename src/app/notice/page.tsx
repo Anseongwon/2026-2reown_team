@@ -1,9 +1,12 @@
 ﻿import Link from "next/link";
 import { Suspense } from "react";
+import { auth } from "@/auth";
 import { getNotices } from "@/lib/notices";
 
 async function NoticeList() {
   const notices = await getNotices();
+  const session = await auth();
+  const isAdmin = Boolean(session?.user.id && session.user.role === "admin");
 
   return (
     <>
@@ -11,12 +14,14 @@ async function NoticeList() {
         <h2 className="text-sm font-bold text-[#566255]">
           전체 공지 {notices.length}개
         </h2>
-        <Link
-          className="inline-flex h-9 items-center rounded-lg bg-[#3c7653] px-4 text-xs font-bold text-white transition hover:bg-[#28583d]"
-          href="/notice/new"
-        >
-          새 글 작성
-        </Link>
+        {isAdmin ? (
+          <Link
+            className="inline-flex h-9 items-center rounded-lg bg-[#3c7653] px-4 text-xs font-bold text-white transition hover:bg-[#28583d]"
+            href="/notice/new"
+          >
+            새 글 작성
+          </Link>
+        ) : null}
       </div>
 
       {notices.length === 0 ? (
@@ -24,9 +29,11 @@ async function NoticeList() {
           <p className="text-sm font-semibold text-[#465044]">
             등록된 공지사항이 없습니다.
           </p>
-          <p className="mt-2 text-xs text-[#939b91]">
-            첫 공지를 작성해 새 소식을 공유해 보세요.
-          </p>
+          {isAdmin ? (
+            <p className="mt-2 text-xs text-[#939b91]">
+              첫 공지를 작성해 새 소식을 공유해 보세요.
+            </p>
+          ) : null}
         </div>
       ) : (
         <div className="grid gap-3">

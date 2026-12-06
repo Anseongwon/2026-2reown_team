@@ -23,6 +23,7 @@ class LoginRateLimitError extends CredentialsSignin {
 const dummyPasswordHash = "$2b$12$KffkU3M0vms/XabjjKgocuko.kA93d/P8iKxzMRrncEblxoTNYwhC";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  trustHost: true,
   pages: {
     signIn: "/login",
   },

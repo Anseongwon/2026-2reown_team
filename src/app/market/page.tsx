@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Siteheader from "../../components/Siteheader";
 import {
+  filterProducts,
   formatPrice,
+  getPriceRangeError,
   sortProducts,
   type Product,
   type ProductSortOption,
@@ -19,10 +21,16 @@ const sortOptions: SortOption[] = ["추천", "최신순", "인기순", "낮은 �
 export default function MarketPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [now, setNow] = useState(0);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("전체");
   const [selectedRegion, setSelectedRegion] = useState(allRegionsLabel);
   const [activeSort, setActiveSort] = useState<SortOption>("추천");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const minPriceValue = minPrice === "" ? undefined : Number(minPrice);
+  const maxPriceValue = maxPrice === "" ? undefined : Number(maxPrice);
+  const priceRangeError = getPriceRangeError(minPriceValue, maxPriceValue);
   const {
     favorites,
     toggleFavorite,
@@ -40,6 +48,7 @@ export default function MarketPage() {
         }
         const data = (await response.json()) as { products?: Product[] };
         if (active && Array.isArray(data.products)) {
+          setNow(Date.now());
           setProducts(data.products);
         }
       } catch {
@@ -69,30 +78,24 @@ export default function MarketPage() {
   );
 
   const visibleProducts = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    const filtered = products.filter((product) => {
-      const matchesCategory =
-        selectedCategory === "전체" || product.category === selectedCategory;
-      const matchesRegion =
-        selectedRegion === allRegionsLabel ||
-        product.location === selectedRegion;
-      const matchesSearch =
-        !keyword ||
-        `${product.title} ${product.category} ${product.location}`
-          .toLowerCase()
-          .includes(keyword);
-
-      return matchesCategory && matchesRegion && matchesSearch;
+    const filtered = filterProducts(products, {
+      search,
+      category: selectedCategory === "전체" ? undefined : selectedCategory,
+      location: selectedRegion === allRegionsLabel ? undefined : selectedRegion,
+      minPrice: minPriceValue,
+      maxPrice: maxPriceValue,
     });
 
-    return sortProducts(filtered, activeSort);
-  }, [activeSort, products, search, selectedCategory, selectedRegion]);
+    return sortProducts(filtered, activeSort, now);
+  }, [activeSort, products, search, selectedCategory, selectedRegion, minPriceValue, maxPriceValue, now]);
 
   function resetFilters() {
     setSearch("");
     setSelectedCategory("전체");
     setSelectedRegion(allRegionsLabel);
     setActiveSort("추천");
+    setMinPrice("");
+    setMaxPrice("");
   }
 
   return (
@@ -230,7 +233,9 @@ export default function MarketPage() {
               </div>
               {(search ||
                 selectedCategory !== "전체" ||
-                selectedRegion !== allRegionsLabel) && (
+                selectedRegion !== allRegionsLabel ||
+                minPrice !== "" ||
+                maxPrice !== "") && (
                 <button
                   className="text-xs font-semibold text-[#3c7653] hover:underline"
                   onClick={resetFilters}
@@ -240,6 +245,47 @@ export default function MarketPage() {
                 </button>
               )}
             </div>
+
+            <fieldset className="mb-5 rounded-xl border border-[#e9ede7] bg-white p-4">
+              <legend className="px-1 text-sm font-bold text-[#465044]">가격 범위</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-xs font-semibold text-[#687367]" htmlFor="market-min-price">
+                  최소 가격 (원)
+                  <input
+                    aria-describedby={priceRangeError ? "market-price-error" : undefined}
+                    aria-invalid={Boolean(priceRangeError)}
+                    className="h-10 min-w-0 w-full rounded-lg border border-[#dce6da] px-3 text-sm text-[#263229] outline-none focus:border-[#3c7653] focus:ring-2 focus:ring-[#3c7653]/15"
+                    id="market-min-price"
+                    inputMode="numeric"
+                    min="0"
+                    onChange={(event) => setMinPrice(event.target.value)}
+                    placeholder="제한 없음"
+                    type="number"
+                    value={minPrice}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-xs font-semibold text-[#687367]" htmlFor="market-max-price">
+                  최대 가격 (원)
+                  <input
+                    aria-describedby={priceRangeError ? "market-price-error" : undefined}
+                    aria-invalid={Boolean(priceRangeError)}
+                    className="h-10 min-w-0 w-full rounded-lg border border-[#dce6da] px-3 text-sm text-[#263229] outline-none focus:border-[#3c7653] focus:ring-2 focus:ring-[#3c7653]/15"
+                    id="market-max-price"
+                    inputMode="numeric"
+                    min="0"
+                    onChange={(event) => setMaxPrice(event.target.value)}
+                    placeholder="제한 없음"
+                    type="number"
+                    value={maxPrice}
+                  />
+                </label>
+              </div>
+              {priceRangeError ? (
+                <p className="mt-2 text-xs text-rose-600" id="market-price-error" role="alert">
+                  {priceRangeError}
+                </p>
+              ) : null}
+            </fieldset>
 
             <div
               aria-label="상품 정렬"
@@ -263,6 +309,12 @@ export default function MarketPage() {
                 </button>
               ))}
             </div>
+
+            {activeSort === "추천" ? (
+              <p className="mb-4 text-xs text-[#738071]">
+                판매중인 상품을 먼저 보여드리며, 찜 수·조회수·등록 시점을 반영해 추천해요.
+              </p>
+            ) : null}
 
             {!loaded ? (
               <div className="flex min-h-72 items-center justify-center rounded-2xl border border-[#e9ede7] bg-white text-sm text-[#939b91]">

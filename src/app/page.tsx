@@ -20,6 +20,7 @@ const sortOptions: SortOption[] = ['추천', '최신순', '인기순']
 export default function Home() {
   const [products, setProducts] = useState<Product[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [now, setNow] = useState(0)
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('전체')
   const [selectedRegion, setSelectedRegion] = useState(allRegionsLabel)
@@ -37,6 +38,7 @@ export default function Home() {
         }
         const data = (await response.json()) as { products?: Product[] }
         if (active && Array.isArray(data.products)) {
+          setNow(Date.now())
           setProducts(data.products)
         }
       } catch {
@@ -81,8 +83,8 @@ export default function Home() {
       return matchesCategory && matchesRegion && matchesSearch
     })
 
-    return sortProducts(filtered, activeSort)
-  }, [activeSort, products, search, selectedCategory, selectedRegion])
+    return sortProducts(filtered, activeSort, now)
+  }, [activeSort, products, search, selectedCategory, selectedRegion, now])
 
   const featuredProduct = products[0]
 

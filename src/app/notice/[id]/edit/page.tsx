@@ -1,5 +1,7 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
+import { auth } from "@/auth";
 import NoticeForm from "@/components/NoticeForm";
 import { getNoticeById } from "@/lib/notices";
 
@@ -8,7 +10,17 @@ type EditNoticePageProps = {
 };
 
 async function EditNotice({ params }: EditNoticePageProps) {
+  await connection();
+  const session = await auth();
   const { id } = await params;
+
+  if (!session?.user.id) {
+    redirect(`/login?callbackUrl=${encodeURIComponent(`/notice/${id}/edit`)}`);
+  }
+  if (session.user.role !== "admin") {
+    redirect("/notice");
+  }
+
   const notice = await getNoticeById(id);
 
   if (!notice) {

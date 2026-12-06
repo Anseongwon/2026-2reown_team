@@ -21,11 +21,7 @@ async function AuthenticatedChatLobby() {
   const session = await auth();
 
   if (!session?.user?.id) {
-    redirect(
-      session?.user
-        ? "/"
-        : "/login?callbackUrl=%2Fchatlobby",
-    );
+    redirect(session?.user ? "/" : "/login?callbackUrl=%2Fchatlobby");
   }
 
   return (

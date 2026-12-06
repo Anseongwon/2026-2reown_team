@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 type ChatCategory = "거래" | "동네" | "문의";
-type ChatTab = "전체" | "안 읽음" | ChatCategory;
 
 type ChatRoom = {
   id: string;
@@ -30,7 +30,6 @@ type ChatMessage = {
   time: string;
 };
 
-const tabs: ChatTab[] = ["전체", "안 읽음", "거래", "동네", "문의"];
 const categories: ChatCategory[] = ["거래", "동네", "문의"];
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -44,20 +43,20 @@ export default function ChatLobbyClient({
   userId: string;
   userName: string;
 }) {
+  const router = useRouter();
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState("");
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(true);
+  const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState("");
-  const [activeRoomId, setActiveRoomId] = useState("");
   const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState<ChatTab>("전체");
+  const [draftMessage, setDraftMessage] = useState("");
   const [showNewRoomForm, setShowNewRoomForm] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [category, setCategory] = useState<ChatCategory>("문의");
-  const [draftMessage, setDraftMessage] = useState("");
   const [formError, setFormError] = useState("");
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [sendingMessage, setSendingMessage] = useState(false);
@@ -71,24 +70,18 @@ export default function ChatLobbyClient({
   const [reviewNotice, setReviewNotice] = useState("");
   const temperatureChange = [0, -1, -0.5, 0, 0.5, 1][reviewRating];
 
-  const activeRoom = rooms.find((room) => room.id === activeRoomId);
   const totalUnread = rooms.reduce((sum, room) => sum + room.unreadCount, 0);
-
+  const activeRoom = rooms.find((room) => room.id === activeRoomId);
   const visibleRooms = useMemo(() => {
     const keyword = search.trim().toLowerCase();
-    return rooms.filter((room) => {
-      const matchesTab =
-        activeTab === "전체" ||
-        (activeTab === "안 읽음" && room.unreadCount > 0) ||
-        room.category === activeTab;
-      const matchesSearch =
+    return rooms.filter(
+      (room) =>
         !keyword ||
         `${room.peerName} ${room.subject} ${room.lastMessage} ${room.category}`
           .toLowerCase()
-          .includes(keyword);
-      return matchesTab && matchesSearch;
-    });
-  }, [activeTab, rooms, search]);
+          .includes(keyword),
+    );
+  }, [rooms, search]);
 
   useEffect(() => {
     let active = true;
@@ -107,10 +100,8 @@ export default function ChatLobbyClient({
           throw new Error(data.error ?? "채팅 목록을 불러오지 못했어요.");
         }
 
-        const nextRooms = Array.isArray(data.rooms) ? data.rooms : [];
         if (active) {
-          setRooms(nextRooms);
-          setActiveRoomId((current) => current || nextRooms[0]?.id || "");
+          setRooms(Array.isArray(data.rooms) ? data.rooms : []);
           setRoomsError("");
         }
       } catch (error) {
@@ -153,6 +144,7 @@ export default function ChatLobbyClient({
       return;
     }
 
+    const roomId = activeRoomId;
     let active = true;
     let loading = false;
 
@@ -161,7 +153,7 @@ export default function ChatLobbyClient({
       loading = true;
       try {
         const response = await fetch(
-          `/api/chat/${encodeURIComponent(activeRoomId)}/messages`,
+          `/api/chat/${encodeURIComponent(roomId)}/messages`,
           { cache: "no-store" },
         );
         const data = (await response.json()) as {
@@ -179,21 +171,21 @@ export default function ChatLobbyClient({
           setMessagesError("");
           setRooms((current) =>
             current.map((room) =>
-              room.id === activeRoomId
+              room.id === roomId
                 ? { ...room, ...data.room }
                 : room,
             ),
           );
           const last = items.at(-1);
           if (last && data.room?.unreadCount) {
-            const read = await fetch(`/api/chat/${encodeURIComponent(activeRoomId)}/messages`, {
+            const read = await fetch(`/api/chat/${encodeURIComponent(roomId)}/messages`, {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ throughId: last.id }),
             });
             if (active && read.ok) {
               const { receipt } = await read.json() as { receipt: { unread: number } };
-              setRooms((current) => current.map((room) => room.id === activeRoomId
+              setRooms((current) => current.map((room) => room.id === roomId
                 ? { ...room, unreadCount: receipt.unread }
                 : room));
             }
@@ -215,7 +207,7 @@ export default function ChatLobbyClient({
 
     void loadMessages();
     const onChatUpdate = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === activeRoomId) void loadMessages();
+      if ((event as CustomEvent<string>).detail === roomId) void loadMessages();
     };
     window.addEventListener("reown-chat-update", onChatUpdate);
     const intervalId = window.setInterval(() => void loadMessages(), 5000);
@@ -246,18 +238,7 @@ export default function ChatLobbyClient({
         throw new Error(data.error ?? "대화방을 만들지 못했어요.");
       }
 
-      const room = data.room;
-      setRooms((current) => [
-        room,
-        ...current.filter((item) => item.id !== room.id),
-      ]);
-      setActiveRoomId(room.id);
-      setMessages([]);
-      setMessagesLoading(true);
-      setMessagesError("");
-      setRecipientEmail("");
-      setSubject("");
-      setShowNewRoomForm(false);
+      router.push(`/chatlobby/${encodeURIComponent(data.room.id)}`);
     } catch (error) {
       setFormError(getErrorMessage(error, "대화방을 만들지 못했어요."));
     } finally {
@@ -405,7 +386,7 @@ export default function ChatLobbyClient({
   return (
     <div className="min-h-screen bg-[#f8f9f6] text-[#263229]">
       <header className="sticky top-0 z-20 border-b border-[#e9ede7] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <Link
             aria-label="reown 홈"
             className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight"
@@ -420,9 +401,9 @@ export default function ChatLobbyClient({
             <Link className="transition hover:text-[#315d3d]" href="/market">
               동네마켓
             </Link>
-            <Link className="text-[#315d3d]" href="/chatlobby">
+            <span aria-current="page" className="text-[#315d3d]">
               채팅
-            </Link>
+            </span>
             <Link className="transition hover:text-[#315d3d]" href="/mypage">
               마이페이지
             </Link>
@@ -430,7 +411,7 @@ export default function ChatLobbyClient({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
+      <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-10">
         <section className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="mb-2 text-[10px] font-bold tracking-[0.18em] text-[#97a095]">
@@ -525,25 +506,15 @@ export default function ChatLobbyClient({
               </button>
             </form>
             {formError ? (
-              <p aria-live="polite" className="mt-3 text-xs text-rose-600">
+              <p aria-live="polite" className="mt-3 text-xs text-rose-600" role="alert">
                 {formError}
               </p>
             ) : null}
           </section>
         ) : null}
 
-        {roomsError ? (
-          <p
-            aria-live="polite"
-            className="mb-4 rounded-lg border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-            role="alert"
-          >
-            {roomsError}
-          </p>
-        ) : null}
-
-        <section className="grid min-h-[560px] overflow-hidden rounded-2xl border border-[#e9ede7] bg-white shadow-sm lg:grid-cols-[340px_minmax(0,1fr)]">
-          <aside className="border-b border-[#edf0eb] lg:border-r lg:border-b-0">
+        <section className="grid overflow-hidden rounded-2xl border border-[#e9ede7] bg-white shadow-sm lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
+          <aside className="min-w-0 border-b border-[#edf0eb] lg:border-b-0 lg:border-r">
             <div className="border-b border-[#edf0eb] p-4">
               <label className="flex h-10 items-center gap-2 rounded-lg border border-[#e6ebe4] bg-[#f8faf7] px-3 text-[#7b8579]">
                 <span aria-hidden="true">⌕</span>
@@ -551,34 +522,22 @@ export default function ChatLobbyClient({
                   aria-label="대화 검색"
                   className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#9aa198]"
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="대화 검색"
+                  placeholder="상대방, 주제 또는 메시지 검색"
                   type="search"
                   value={search}
                 />
               </label>
-              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-                {tabs.map((tab) => (
-                  <button
-                    aria-pressed={activeTab === tab}
-                    className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
-                      activeTab === tab
-                        ? "border-[#3c7653] bg-[#3c7653] text-white"
-                        : "border-[#e5eae2] bg-white text-[#677265]"
-                    }`}
-                    key={tab}
-                    onClick={() => setActiveTab(tab)}
-                    type="button"
-                  >
-                    {tab}
-                    {tab === "안 읽음" && totalUnread > 0
-                      ? ` ${totalUnread}`
-                      : ""}
-                  </button>
-                ))}
-              </div>
             </div>
 
-            {roomsLoading ? (
+            {roomsError ? (
+              <p
+                aria-live="polite"
+                className="p-6 text-center text-sm text-rose-600"
+                role="alert"
+              >
+                {roomsError}
+              </p>
+            ) : roomsLoading ? (
               <div className="p-6 text-center text-sm text-[#939b91]">
                 채팅 목록을 불러오는 중이에요...
               </div>
@@ -878,7 +837,7 @@ export default function ChatLobbyClient({
         </section>
 
         <p className="mt-4 text-center text-xs text-[#a0a69d]">
-          채팅방과 메시지는 로그인한 계정에 연결되어 저장됩니다.
+          대화를 선택하면 채팅방으로 이동합니다.
         </p>
       </main>
     </div>

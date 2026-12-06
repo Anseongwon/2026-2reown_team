@@ -75,7 +75,9 @@ async function AdminChatContent() {
                         <span className="rounded-full bg-[#edf3e9] px-3 py-1 text-[11px] font-bold text-[#3c7653]">
                           {room.category}
                         </span>
-                        <h2 className="break-words font-bold">{room.subject}</h2>
+                        <h2 className="break-words font-bold">
+                          {room.subject}
+                        </h2>
                       </div>
                       <p className="mt-2 text-sm text-[#738071]">
                         참여자:{" "}
