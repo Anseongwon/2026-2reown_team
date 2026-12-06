@@ -1,94 +1,90 @@
-"use client";
+'use client'
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import Siteheader from "../components/Siteheader";
-import LobbyNotices from "../components/LobbyNotices";
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import Siteheader from '../components/Siteheader'
+import LobbyNotices from '../components/LobbyNotices'
 import {
   formatPrice,
   sortProducts,
   type Product,
   type ProductSortOption,
-} from "../lib/products";
-import { useFavorites } from "../lib/use-favorites";
+} from '../lib/products'
+import { useFavorites } from '../lib/use-favorites'
 
-type SortOption = Exclude<ProductSortOption, "낮은 가격순">;
+type SortOption = Exclude<ProductSortOption, '낮은 가격순'>
 
-const allRegionsLabel = "전체지역";
-const sortOptions: SortOption[] = ["추천", "최신순", "인기순"];
+const allRegionsLabel = '전체지역'
+const sortOptions: SortOption[] = ['추천', '최신순', '인기순']
 
 export default function Home() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("전체");
-  const [selectedRegion, setSelectedRegion] = useState(allRegionsLabel);
-  const [activeSort, setActiveSort] = useState<SortOption>("추천");
-  const {
-    favorites,
-    toggleFavorite,
-    error: favoriteError,
-  } = useFavorites();
+  const [products, setProducts] = useState<Product[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [search, setSearch] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState('전체')
+  const [selectedRegion, setSelectedRegion] = useState(allRegionsLabel)
+  const [activeSort, setActiveSort] = useState<SortOption>('추천')
+  const { favorites, toggleFavorite, error: favoriteError } = useFavorites()
 
   useEffect(() => {
-    let active = true;
+    let active = true
 
     async function loadProducts() {
       try {
-        const response = await fetch("/api/products", { cache: "no-store" });
+        const response = await fetch('/api/products', { cache: 'no-store' })
         if (!response.ok) {
-          throw new Error("failed");
+          throw new Error('failed')
         }
-        const data = (await response.json()) as { products?: Product[] };
+        const data = (await response.json()) as { products?: Product[] }
         if (active && Array.isArray(data.products)) {
-          setProducts(data.products);
+          setProducts(data.products)
         }
       } catch {
         if (active) {
-          setProducts([]);
+          setProducts([])
         }
       } finally {
         if (active) {
-          setLoaded(true);
+          setLoaded(true)
         }
       }
     }
 
-    void loadProducts();
+    void loadProducts()
     return () => {
-      active = false;
-    };
-  }, []);
+      active = false
+    }
+  }, [])
 
   const categories = useMemo(
-    () => ["전체", ...new Set(products.map((product) => product.category))],
+    () => ['전체', ...new Set(products.map((product) => product.category))],
     [products],
-  );
+  )
   const regions = useMemo(
     () => [...new Set(products.map((product) => product.location))],
     [products],
-  );
+  )
 
   const visibleProducts = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
+    const keyword = search.trim().toLowerCase()
     const filtered = products.filter((product) => {
       const matchesCategory =
-        selectedCategory === "전체" || product.category === selectedCategory;
+        selectedCategory === '전체' || product.category === selectedCategory
       const matchesRegion =
         selectedRegion === allRegionsLabel ||
-        product.location === selectedRegion;
+        product.location === selectedRegion
       const matchesSearch =
         !keyword ||
         `${product.title} ${product.category} ${product.location}`
           .toLowerCase()
-          .includes(keyword);
-      return matchesCategory && matchesRegion && matchesSearch;
-    });
+          .includes(keyword)
+      return matchesCategory && matchesRegion && matchesSearch
+    })
 
-    return sortProducts(filtered, activeSort);
-  }, [activeSort, products, search, selectedCategory, selectedRegion]);
+    return sortProducts(filtered, activeSort)
+  }, [activeSort, products, search, selectedCategory, selectedRegion])
 
-  const featuredProduct = products[0];
+  const featuredProduct = products[0]
 
   return (
     <div className="min-h-screen bg-[#f8f9f6] text-[#263229]">
@@ -123,7 +119,8 @@ export default function Home() {
               지금 구경하기 <span aria-hidden="true">↗</span>
             </a>
             <p className="mt-6 text-xs text-[#7d887b]">
-              <strong className="text-[#3c7653]">2,400+</strong>명의 이웃이 함께하고 있어요
+              <strong className="text-[#3c7653]">2,400+</strong>명의 이웃이
+              함께하고 있어요
             </p>
           </div>
           <div className="relative mx-auto mt-10 grid size-64 place-items-center rounded-full border border-[#cbd9c5] bg-[#e5eddf] lg:absolute lg:top-1/2 lg:right-24 lg:mt-0 lg:-translate-y-1/2">
@@ -143,7 +140,7 @@ export default function Home() {
                   className="grid size-36 rotate-3 place-items-center rounded-2xl border border-white bg-white text-6xl shadow-xl"
                   role="img"
                 >
-                  {loaded ? "📦" : "…"}
+                  {loaded ? '📦' : '…'}
                 </div>
               )}
             </div>
@@ -162,7 +159,9 @@ export default function Home() {
               <p className="mb-1 text-[10px] font-bold tracking-[0.18em] text-[#97a095]">
                 EXPLORE BY CATEGORY
               </p>
-              <h2 className="text-xl font-bold tracking-tight">무엇을 찾고 있나요?</h2>
+              <h2 className="text-xl font-bold tracking-tight">
+                무엇을 찾고 있나요?
+              </h2>
             </div>
             <label className="flex items-center gap-2 rounded-lg border border-[#e6ebe4] bg-white px-3 py-2 text-xs font-semibold text-[#647064]">
               <span aria-hidden="true">⌖</span>
@@ -174,7 +173,9 @@ export default function Home() {
               >
                 <option value={allRegionsLabel}>{allRegionsLabel}</option>
                 {regions.map((region) => (
-                  <option key={region} value={region}>{region}</option>
+                  <option key={region} value={region}>
+                    {region}
+                  </option>
                 ))}
               </select>
             </label>
@@ -185,17 +186,17 @@ export default function Home() {
                 aria-pressed={selectedCategory === category}
                 className={`flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border px-2 text-center text-xs font-semibold transition hover:-translate-y-0.5 ${
                   selectedCategory === category
-                    ? "border-[#b6ccb6] bg-[#f0f5ee] text-[#28583d]"
-                    : "border-[#ecefea] bg-white text-[#737d70] hover:border-[#cbd9cb]"
+                    ? 'border-[#b6ccb6] bg-[#f0f5ee] text-[#28583d]'
+                    : 'border-[#ecefea] bg-white text-[#737d70] hover:border-[#cbd9cb]'
                 }`}
                 key={category}
                 onClick={() => setSelectedCategory(category)}
                 type="button"
               >
                 <span className="grid size-10 place-items-center rounded-xl bg-[#eff4ed] text-xl">
-                  {["✳", "⌁", "⌂", "♧", "◉", "♬"][index] ?? "✳"}
+                  {['✳', '⌁', '⌂', '♧', '◉', '♬'][index] ?? '✳'}
                 </span>
-                {category === "전체" ? "전체보기" : category}
+                {category === '전체' ? '전체보기' : category}
               </button>
             ))}
           </div>
@@ -208,14 +209,16 @@ export default function Home() {
                 YOUR NEIGHBORHOOD FINDS
               </p>
               <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-                지금 우리 동네 매물{" "}
+                지금 우리 동네 매물{' '}
                 <span className="ml-1 text-sm font-medium text-[#a5ada2]">
                   {visibleProducts.length}
                 </span>
               </h2>
             </div>
             <span className="text-xs text-[#9aa198]">
-              {selectedRegion === allRegionsLabel ? "모든 지역" : selectedRegion}
+              {selectedRegion === allRegionsLabel
+                ? '모든 지역'
+                : selectedRegion}
             </span>
           </div>
 
@@ -226,8 +229,8 @@ export default function Home() {
                   aria-selected={activeSort === option}
                   className={`text-sm ${
                     activeSort === option
-                      ? "font-bold text-[#315d3d]"
-                      : "text-[#9ba197]"
+                      ? 'font-bold text-[#315d3d]'
+                      : 'text-[#9ba197]'
                   }`}
                   key={option}
                   onClick={() => setActiveSort(option)}
@@ -250,7 +253,7 @@ export default function Home() {
           ) : visibleProducts.length > 0 ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
               {visibleProducts.map((product) => {
-                const isFavorite = favorites.includes(product.id);
+                const isFavorite = favorites.includes(product.id)
 
                 return (
                   <article
@@ -261,8 +264,8 @@ export default function Home() {
                       aria-label={`${product.title} 상세 보기`}
                       className={`relative block aspect-[1.2] overflow-hidden sm:aspect-[1.34] ${
                         product.images?.[0]
-                          ? ""
-                          : "grid place-items-center text-6xl sm:text-7xl"
+                          ? ''
+                          : 'grid place-items-center text-6xl sm:text-7xl'
                       }`}
                       href={`/market/${product.id}`}
                       style={
@@ -274,33 +277,33 @@ export default function Home() {
                       {product.images?.[0] ? (
                         <img
                           alt={product.title}
-                          className={`h-full w-full object-cover ${product.status === "sold" ? "brightness-75" : ""}`}
+                          className={`h-full w-full object-cover ${product.status === 'sold' ? 'brightness-75' : ''}`}
                           src={product.images[0]}
                         />
                       ) : (
                         product.icon
                       )}
-                      {product.status === "sold" ? (
+                      {product.status === 'sold' ? (
                         <span className="absolute left-3 top-3 rounded-full bg-[#263229]/85 px-2.5 py-1 text-[10px] font-bold text-white">
                           품절
                         </span>
                       ) : null}
                       <button
-                        aria-label={isFavorite ? "찜 취소" : "찜하기"}
+                        aria-label={isFavorite ? '찜 취소' : '찜하기'}
                         aria-pressed={isFavorite}
                         className={`absolute right-3 bottom-3 grid size-9 place-items-center rounded-full border bg-white/95 text-xl ${
                           isFavorite
-                            ? "border-rose-200 text-rose-500"
-                            : "border-[#e6e9e3] text-[#626b61]"
+                            ? 'border-rose-200 text-rose-500'
+                            : 'border-[#e6e9e3] text-[#626b61]'
                         }`}
                         onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          toggleFavorite(product.id);
+                          event.preventDefault()
+                          event.stopPropagation()
+                          toggleFavorite(product.id)
                         }}
                         type="button"
                       >
-                        {isFavorite ? "♥" : "♡"}
+                        {isFavorite ? '♥' : '♡'}
                       </button>
                     </Link>
                     <div className="p-3 sm:p-4">
@@ -323,46 +326,55 @@ export default function Home() {
                           aria-pressed={isFavorite}
                           className={`rounded-md px-2 py-1.5 text-[10px] font-bold ${
                             isFavorite
-                              ? "bg-rose-50 text-rose-600"
-                              : "bg-[#f3f5f1] text-[#485248] hover:bg-[#e9eee8]"
+                              ? 'bg-rose-50 text-rose-600'
+                              : 'bg-[#f3f5f1] text-[#485248] hover:bg-[#e9eee8]'
                           }`}
                           onClick={() => toggleFavorite(product.id)}
                           type="button"
                         >
-                          {isFavorite ? "♥ 찜함" : "♡ 찜"}
+                          {isFavorite ? '♥ 찜함' : '♡ 찜'}
                         </button>
                       </div>
                       <div className="mt-3 flex justify-between border-t border-[#f0f1ee] pt-2 text-[10px] text-[#a0a69d]">
-                        <span>{product.location} · {product.time}</span>
-                        <span className={isFavorite ? "font-bold text-rose-500" : ""}>
-                          {isFavorite ? "♥" : "♡"} {product.likes + Number(isFavorite)}
+                        <span>
+                          {product.location} · {product.time}
+                        </span>
+                        <span
+                          className={
+                            isFavorite ? 'font-bold text-rose-500' : ''
+                          }
+                        >
+                          {isFavorite ? '♥' : '♡'}{' '}
+                          {product.likes + Number(isFavorite)}
                         </span>
                       </div>
                     </div>
                   </article>
-                );
+                )
               })}
             </div>
           ) : (
             <div className="flex min-h-64 flex-col items-center justify-center text-center text-[#939b91]">
-              <span aria-hidden="true" className="mb-3 text-4xl">⌕</span>
+              <span aria-hidden="true" className="mb-3 text-4xl">
+                ⌕
+              </span>
               <strong className="text-sm text-[#465044]">
                 {products.length === 0
-                  ? "등록된 상품이 없어요"
-                  : "찾으시는 매물이 없어요"}
+                  ? '등록된 상품이 없어요'
+                  : '찾으시는 매물이 없어요'}
               </strong>
               <p className="mt-2 text-xs">
                 {products.length === 0
-                  ? "MongoDB에 상품 데이터가 등록되면 여기에 표시됩니다."
-                  : "검색어나 필터를 바꿔 다시 찾아보세요."}
+                  ? 'MongoDB에 상품 데이터가 등록되면 여기에 표시됩니다.'
+                  : '검색어나 필터를 바꿔 다시 찾아보세요.'}
               </p>
               {products.length > 0 ? (
                 <button
                   className="mt-4 rounded-lg border border-[#dce6da] bg-white px-4 py-2 text-xs font-bold text-[#3c7653]"
                   onClick={() => {
-                    setSearch("");
-                    setSelectedCategory("전체");
-                    setSelectedRegion(allRegionsLabel);
+                    setSearch('')
+                    setSelectedCategory('전체')
+                    setSelectedRegion(allRegionsLabel)
                   }}
                   type="button"
                 >
@@ -406,5 +418,5 @@ export default function Home() {
         </div>
       </footer>
     </div>
-  );
+  )
 }

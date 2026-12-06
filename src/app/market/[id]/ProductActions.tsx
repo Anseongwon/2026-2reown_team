@@ -253,7 +253,7 @@ export default function ProductActions({
                   autoFocus
                   className="min-h-36 w-full resize-y rounded-lg border border-[#e2e8df] bg-white px-4 py-3 text-sm font-normal leading-6 text-[#263229] outline-none transition placeholder:text-[#a5ada2] focus:border-[#78a27c] focus:ring-3 focus:ring-[#78a27c]/15"
                   id="product-inquiry-message"
-                  maxLength={2000}
+                  maxLength={1000}
                   onChange={(event) => setInquiryMessage(event.target.value)}
                   placeholder="상품 상태나 거래 방법을 문의해 보세요."
                   required

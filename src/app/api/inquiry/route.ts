@@ -1,4 +1,6 @@
 import { auth } from "@/auth";
+import { isChatText, readChatJson } from "@/lib/chat-input";
+import { consumeBudget } from "@/lib/request-limits";
 import {
   getUserAdminInquiryThread,
   sendChatMessage,
@@ -37,11 +39,11 @@ export async function POST(request: Request) {
 
   let payload: unknown;
   try {
-    payload = await request.json();
-  } catch {
+    payload = await readChatJson(request);
+  } catch (error) {
     return Response.json(
       { error: "문의 내용을 확인해 주세요." },
-      { status: 400 },
+      { status: error instanceof RangeError ? 413 : 400 },
     );
   }
 
@@ -53,13 +55,17 @@ export async function POST(request: Request) {
   }
 
   const content = payload.content.trim();
-  if (!content || content.length > 2000) {
+  if (!isChatText(content)) {
     return Response.json(
-      { error: "문의 내용은 1자 이상 2,000자 이하로 입력해 주세요." },
+      { error: "문의 내용은 1자 이상 1,000자 이하로 입력해 주세요." },
       { status: 400 },
     );
   }
 
+  const budget = await consumeBudget("chat-send", session.user.id, 30, 60);
+  if (!budget.allowed) {
+    return Response.json({ error: "전송 요청이 너무 많습니다." }, { status: 429, headers: { "Retry-After": String(budget.retryAfter) } });
+  }
   const result = await startAdminInquiryRoom({
     currentUserId: session.user.id,
     currentUserName: session.user.name?.trim() || "reown 이웃",

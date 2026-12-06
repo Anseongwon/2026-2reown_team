@@ -5,6 +5,8 @@ import {
   type ChatCategory,
 } from "@/lib/chat-db";
 import { normalizeEmail } from "@/lib/auth-users";
+import { consumeBudget } from "@/lib/request-limits";
+import { readChatJson } from "@/lib/chat-input";
 
 const categories: ChatCategory[] = ["거래", "동네", "문의"];
 
@@ -44,11 +46,11 @@ export async function POST(request: Request) {
 
   let payload: unknown;
   try {
-    payload = await request.json();
-  } catch {
+    payload = await readChatJson(request);
+  } catch (error) {
     return Response.json(
       { error: "대화 정보를 확인해 주세요." },
-      { status: 400 },
+      { status: error instanceof RangeError ? 413 : 400 },
     );
   }
 
@@ -91,6 +93,10 @@ export async function POST(request: Request) {
     );
   }
 
+  const budget = await consumeBudget("chat-open", session.user.id, 20, 60);
+  if (!budget.allowed) {
+    return Response.json({ error: "대화 시작 요청이 너무 많습니다." }, { status: 429, headers: { "Retry-After": String(budget.retryAfter) } });
+  }
   const result = await startChatRoom({
     currentUserId: session.user.id,
     currentUserName: session.user.name?.trim() || "reown 이웃",

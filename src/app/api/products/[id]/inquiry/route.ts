@@ -4,6 +4,8 @@ import {
   startChatRoomWithUser,
 } from "@/lib/chat-db";
 import { getProductById } from "@/lib/products-db";
+import { isChatText, readChatJson } from "@/lib/chat-input";
+import { consumeBudget } from "@/lib/request-limits";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -28,11 +30,11 @@ export async function POST(request: Request, context: RouteContext) {
 
   let payload: unknown;
   try {
-    payload = await request.json();
-  } catch {
+    payload = await readChatJson(request);
+  } catch (error) {
     return Response.json(
       { error: "문의 내용을 확인해 주세요." },
-      { status: 400 },
+      { status: error instanceof RangeError ? 413 : 400 },
     );
   }
 
@@ -44,9 +46,9 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const content = payload.message.trim();
-  if (!content || content.length > 2000) {
+  if (!isChatText(content)) {
     return Response.json(
-      { error: "문의 내용은 1자 이상 2,000자 이하로 입력해 주세요." },
+      { error: "문의 내용은 1자 이상 1,000자 이하로 입력해 주세요." },
       { status: 400 },
     );
   }
@@ -60,13 +62,6 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
-  if (product.status !== "selling") {
-    return Response.json(
-      { error: "판매 중인 상품에만 문의할 수 있습니다." },
-      { status: 409 },
-    );
-  }
-
   if (!product.sellerId) {
     return Response.json(
       { error: "판매자 계정 정보를 확인할 수 없습니다." },
@@ -74,6 +69,10 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
+  const budget = await consumeBudget("chat-send", session.user.id, 30, 60);
+  if (!budget.allowed) {
+    return Response.json({ error: "전송 요청이 너무 많습니다." }, { status: 429, headers: { "Retry-After": String(budget.retryAfter) } });
+  }
   const result = await startChatRoomWithUser({
     currentUserId: session.user.id,
     currentUserName: session.user.name?.trim() || "reown 이웃",
@@ -93,7 +92,7 @@ export async function POST(request: Request, context: RouteContext) {
         error: recipientMissing
           ? "판매자 계정을 찾을 수 없습니다."
           : differentProduct
-            ? "같은 대화방이 다른 상품에 연결되어 있습니다. 새 대화 주제로 문의해 주세요."
+            ? "현재 이 상품으로 새 대화를 열 수 없습니다."
             : "본인 상품에는 문의할 수 없습니다.",
       },
       { status: recipientMissing ? 404 : differentProduct ? 409 : 400 },

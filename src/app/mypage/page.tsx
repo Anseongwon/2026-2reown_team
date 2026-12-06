@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { auth } from "@/auth";
 import SignOutButton from "@/components/SignOutButton";
 import { getMannerProfile } from "@/lib/reviews-db";
+import { getProfile, listProfileRegions } from "@/lib/profile-db";
+import ProfileForm from "./ProfileForm";
 
 const activityLinks = [
   {
@@ -56,9 +58,12 @@ async function AuthenticatedMyPage() {
     redirect("/");
   }
 
-  const name = session.user.name?.trim() || "reown 이웃";
+  const [profile, regions, mannerProfile] = await Promise.all([
+    getProfile(session.user.id), listProfileRegions(), getMannerProfile(session.user.id),
+  ]);
+  if (!profile) redirect("/");
+  const name = profile.name.trim() || "reown 이웃";
   const initial = Array.from(name)[0] ?? "이";
-  const mannerProfile = await getMannerProfile(session.user.id);
 
   return (
     <main className="min-h-screen bg-[#f8f9f6] text-[#263229]">
@@ -120,6 +125,7 @@ async function AuthenticatedMyPage() {
               매너온도 {mannerProfile.temperature.toFixed(1)}°C
             </span>
           </div>
+          <ProfileForm name={profile.name} region={profile.region} regions={regions} />
         </section>
 
         <section className="py-9 sm:py-11">

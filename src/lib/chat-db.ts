@@ -10,6 +10,10 @@ import { connection } from "next/server";
 import { connectToDatabase } from "./dbconnect";
 import { formatRelativeTime } from "./products";
 import { normalizeEmail } from "./auth-users";
+import { isObjectIdString } from "./object-id";
+import { isBlocked } from "./user-blocks";
+import { isChatText } from "./chat-input";
+import { notifyChat } from "./chat-events";
 
 export type ChatCategory = "거래" | "동네" | "문의";
 
@@ -34,6 +38,7 @@ type ChatRoomDocument = {
   updatedAt: Date;
   lastMessage: string;
   lastMessageAt: Date | null;
+  lastMessageId?: ObjectId;
   unreadBy: Record<string, number>;
 };
 
@@ -43,6 +48,7 @@ type ChatMessageDocument = {
   senderName: string;
   content: string;
   createdAt: Date;
+  readAt?: Date;
 };
 
 export type ChatRoomSummary = {
@@ -67,6 +73,7 @@ export type ChatMessage = {
   senderName: string;
   content: string;
   time: string;
+  readAt?: string | null;
 };
 
 export type AdminChatRoom = {
@@ -145,6 +152,7 @@ function toChatMessage(message: WithId<ChatMessageDocument>): ChatMessage {
     senderName: message.senderName,
     content: message.content,
     time: formatRelativeTime(message.createdAt),
+    readAt: message.readAt?.toISOString() ?? null,
   };
 }
 
@@ -265,7 +273,8 @@ export async function listChatRooms(
 
   const documents = await rooms
     .find({ "participants.userId": currentUserId })
-    .sort({ updatedAt: -1 })
+    .sort({ updatedAt: -1, _id: -1 })
+    .limit(100)
     .toArray();
 
   return documents.map((room) => toChatRoom(room, currentUserId));
@@ -424,6 +433,23 @@ async function createChatRoom(
     { userId: input.currentUserId, name: input.currentUserName },
     { userId: recipient.userId, name: recipient.name },
   ];
+  if (await isBlocked(db, input.currentUserId, recipient.userId)) {
+    return { error: "recipient-not-found" };
+  }
+  const rooms = db.collection<ChatRoomDocument>("chat_rooms");
+  if (input.productId) {
+    if (!isObjectIdString(input.productId)) return { error: "recipient-not-found" };
+    const existingProductRoom = await rooms.findOne({
+      productId: input.productId,
+      "participants.userId": { $all: [input.currentUserId, recipient.userId] },
+    });
+    if (existingProductRoom) return { room: toChatRoom(existingProductRoom, input.currentUserId), created: false };
+    const product = await db.collection<{ status?: string; sellerId?: string; deletedAt?: Date | null }>("products").findOne({
+      _id: new ObjectId(input.productId), deletedAt: null, sellerId: recipient.userId,
+      $or: [{ status: { $in: ["selling", "reserved"] } }, { status: { $exists: false } }],
+    }, { projection: { _id: 1 } });
+    if (!product) return { error: "different-product" };
+  }
   const participantKeyParts = [
     ...participants.map((participant) => participant.userId).sort(),
     input.category.toLocaleLowerCase(),
@@ -432,8 +458,9 @@ async function createChatRoom(
   if (input.purpose) {
     participantKeyParts.push(input.purpose);
   }
-  const participantKey = participantKeyParts.join(":");
-  const rooms = db.collection<ChatRoomDocument>("chat_rooms");
+  const participantKey = input.productId
+    ? `product:${input.productId}:${participants.map(({ userId }) => userId).sort().join(":")}`
+    : participantKeyParts.join(":");
   await rooms.createIndex({ participantKey: 1 }, { unique: true });
 
   const existing = await rooms.findOne({ participantKey });
@@ -680,8 +707,10 @@ export async function confirmProductTrade(
 export async function listChatMessages(
   roomId: string,
   currentUserId: string,
-): Promise<{ room: ChatRoomSummary; messages: ChatMessage[] } | null> {
-  if (!ObjectId.isValid(roomId)) {
+  beforeId: string | null = null,
+  limit = 50,
+): Promise<{ room: ChatRoomSummary; messages: ChatMessage[]; nextCursor: string | null } | null> {
+  if (!isObjectIdString(roomId) || !isObjectIdString(currentUserId) || (beforeId !== null && !isObjectIdString(beforeId))) {
     return null;
   }
 
@@ -697,25 +726,52 @@ export async function listChatMessages(
   }
 
   const messages = db.collection<ChatMessageDocument>("chat_messages");
-  await messages.createIndex({ roomId: 1, createdAt: 1 });
+  await messages.createIndex({ roomId: 1, _id: -1 });
   const documents = await messages
-    .find({ roomId: room._id })
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(100)
+    .find({ roomId: room._id, ...(beforeId ? { _id: { $lt: new ObjectId(beforeId) } } : {}) })
+    .sort({ _id: -1 })
+    .limit(limit + 1)
     .toArray();
-
-  await rooms.updateOne(
-    { _id: room._id },
-    { $set: { [`unreadBy.${currentUserId}`]: 0 } },
-  );
+  const page = documents.slice(0, limit);
 
   return {
-    room: toChatRoom(
-      { ...room, unreadBy: { ...room.unreadBy, [currentUserId]: 0 } },
-      currentUserId,
-    ),
-    messages: documents.reverse().map(toChatMessage),
+    room: toChatRoom(room, currentUserId),
+    nextCursor: documents.length > limit ? page.at(-1)?._id.toHexString() ?? null : null,
+    messages: page.reverse().map(toChatMessage),
   };
+}
+
+export async function markChatMessagesRead(roomId: string, userId: string, throughId: string) {
+  if (!isObjectIdString(roomId) || !isObjectIdString(userId) || !isObjectIdString(throughId)) return null;
+  const { db } = await connectToDatabase();
+  const rooms = db.collection<ChatRoomDocument>("chat_rooms");
+  const room = await rooms.findOne({ _id: new ObjectId(roomId), "participants.userId": userId });
+  if (!room || !await chatProductExists(db, room.productId)) return null;
+  const messages = db.collection<ChatMessageDocument>("chat_messages");
+  const boundary = new ObjectId(throughId);
+  const anchor = await messages.findOne({ _id: boundary, roomId: room._id }, { projection: { createdAt: 1 } });
+  if (!anchor) return null;
+  const peers = room.participants.map(({ userId }) => userId).filter((id) => id !== userId);
+  const result = await messages.updateMany({
+    roomId: room._id, _id: { $lte: boundary }, senderId: { $in: peers }, readAt: { $exists: false },
+  }, { $set: { readAt: new Date() } });
+  const unread = await messages.countDocuments({
+    roomId: room._id, _id: { $gt: boundary }, senderId: { $in: peers }, readAt: { $exists: false },
+  });
+  await rooms.updateOne({
+    _id: room._id, "participants.userId": userId,
+    lastMessageId: room.lastMessageId ?? { $exists: false }, lastMessageAt: room.lastMessageAt,
+  }, { $set: { [`unreadBy.${userId}`]: unread } });
+  if (result.modifiedCount) notifyChat(peers, roomId);
+  return { updated: result.modifiedCount, unread };
+}
+
+async function chatProductExists(db: Awaited<ReturnType<typeof connectToDatabase>>["db"], productId?: string) {
+  if (!productId) return true;
+  if (!isObjectIdString(productId)) return false;
+  return Boolean(await db.collection("products").findOne(
+    { _id: new ObjectId(productId), deletedAt: null }, { projection: { _id: 1 } },
+  ));
 }
 
 export async function sendChatMessage(input: {
@@ -723,7 +779,7 @@ export async function sendChatMessage(input: {
   currentUserId: string;
   content: string;
 }): Promise<ChatMessage | null> {
-  if (!ObjectId.isValid(input.roomId)) {
+  if (!isObjectIdString(input.roomId) || !isObjectIdString(input.currentUserId) || !isChatText(input.content)) {
     return null;
   }
 
@@ -745,6 +801,11 @@ export async function sendChatMessage(input: {
   if (!sender) {
     return null;
   }
+  if (!await chatProductExists(db, room.productId)) return null;
+  const peers = room.participants.filter(({ userId }) => userId !== input.currentUserId);
+  for (const peer of peers) {
+    if (!isObjectIdString(peer.userId) || await isBlocked(db, input.currentUserId, peer.userId)) return null;
+  }
 
   const createdAt = new Date();
   const message: ChatMessageDocument = {
@@ -755,7 +816,6 @@ export async function sendChatMessage(input: {
     createdAt,
   };
   const messages = db.collection<ChatMessageDocument>("chat_messages");
-  await messages.createIndex({ roomId: 1, createdAt: 1 });
   const result = await messages.insertOne(message);
 
   const unreadIncrements = Object.fromEntries(
@@ -763,17 +823,22 @@ export async function sendChatMessage(input: {
       .filter((participant) => participant.userId !== input.currentUserId)
       .map((participant) => [`unreadBy.${participant.userId}`, 1]),
   );
-  await rooms.updateOne(
-    { _id: roomId },
-    {
+  const newer = { $gt: [result.insertedId, { $ifNull: ["$lastMessageId", null] }] };
+  try {
+    await rooms.updateOne({ _id: roomId, "participants.userId": input.currentUserId }, [{
       $set: {
-        lastMessage: input.content,
-        lastMessageAt: createdAt,
-        updatedAt: createdAt,
+        lastMessage: { $cond: [newer, { $literal: input.content }, "$lastMessage"] },
+        lastMessageAt: { $cond: [newer, createdAt, "$lastMessageAt"] },
+        lastMessageId: { $cond: [newer, result.insertedId, "$lastMessageId"] },
+        updatedAt: { $max: ["$updatedAt", createdAt] },
+        ...Object.fromEntries(Object.keys(unreadIncrements).map((key) => [key, { $add: [{ $ifNull: [`$${key}`, 0] }, 1] }])),
       },
-      $inc: unreadIncrements,
-    },
-  );
+    }]);
+  } catch {
+    // The message is stored. Do not report it as unsent just because the room summary failed.
+    console.error("Could not refresh chat room summary");
+  }
+  notifyChat(room.participants.map(({ userId }) => userId), input.roomId);
 
   return toChatMessage({ ...message, _id: result.insertedId });
 }

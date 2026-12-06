@@ -2,6 +2,7 @@ import "server-only";
 
 import { MongoServerError, ObjectId } from "mongodb";
 import { connectToDatabase } from "./dbconnect";
+import { isObjectIdString } from "./object-id";
 
 export type AccountStatus = "active" | "suspended" | "deleted";
 
@@ -13,6 +14,7 @@ type UserDocument = {
   status?: string;
   suspendedAt?: Date;
   deletedAt?: Date;
+  region?: string | null;
   createdAt: Date;
 };
 
@@ -63,15 +65,15 @@ export async function findAuthUserByEmail(
 
 export async function findAuthUserAccessById(
   id: string,
-): Promise<{ role: "user" | "admin"; accountStatus: AccountStatus } | null> {
-  if (!ObjectId.isValid(id)) {
+): Promise<{ name: string; role: "user" | "admin"; accountStatus: AccountStatus } | null> {
+  if (!isObjectIdString(id)) {
     return null;
   }
 
   const { db } = await connectToDatabase();
   const user = await db.collection<UserDocument>("users").findOne(
     { _id: new ObjectId(id) },
-    { projection: { role: 1, status: 1 } },
+    { projection: { name: 1, role: 1, status: 1 } },
   );
 
   if (!user) {
@@ -79,10 +81,20 @@ export async function findAuthUserAccessById(
   }
 
   return {
+    name: user.name,
     role: user.role === "admin" ? "admin" : "user",
     accountStatus: normalizeAccountStatus(user.status),
   };
 }
+
+export async function authEmailExists(email: string): Promise<boolean> {
+  const { db } = await connectToDatabase();
+  return Boolean(await db.collection<UserDocument>("users").findOne(
+    { email: normalizeEmail(email) }, { projection: { _id: 1 } },
+  ));
+}
+
+let emailIndex: Promise<unknown> | undefined;
 
 export async function createAuthUser(input: {
   name: string;
@@ -91,7 +103,11 @@ export async function createAuthUser(input: {
 }): Promise<boolean> {
   const { db } = await connectToDatabase();
   const users = db.collection<UserDocument>("users");
-  await users.createIndex({ email: 1 }, { unique: true, name: "email_unique" });
+  emailIndex ??= users.createIndex({ email: 1 }, { unique: true, name: "email_unique" }).catch((error) => {
+    emailIndex = undefined;
+    throw error;
+  });
+  await emailIndex;
 
   try {
     await users.insertOne({

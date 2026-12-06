@@ -1,5 +1,6 @@
 import { hash } from "bcryptjs";
-import { createAuthUser, normalizeEmail } from "@/lib/auth-users";
+import { authEmailExists, createAuthUser, normalizeEmail } from "@/lib/auth-users";
+import { consumeBudget, trustedClientIp } from "@/lib/request-limits";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -71,6 +72,17 @@ export async function POST(request: Request) {
     );
   }
 
+  const ip = trustedClientIp(request);
+  const budget = await consumeBudget("signup-ip", ip ?? "unattributed", ip ? 10 : 100, 900);
+  if (!budget.allowed) {
+    return Response.json({ error: "가입 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." }, {
+      status: 429, headers: { "Retry-After": String(budget.retryAfter) },
+    });
+  }
+
+  if (await authEmailExists(email)) {
+    return Response.json({ error: "이미 가입된 이메일입니다. 로그인해 주세요." }, { status: 409 });
+  }
   const passwordHash = await hash(password, 12);
   const created = await createAuthUser({ name, email, passwordHash });
 

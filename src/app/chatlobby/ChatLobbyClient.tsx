@@ -92,8 +92,11 @@ export default function ChatLobbyClient({
 
   useEffect(() => {
     let active = true;
+    let loading = false;
 
     async function loadRooms() {
+      if (loading || !active) return;
+      loading = true;
       try {
         const response = await fetch("/api/chat", { cache: "no-store" });
         const data = (await response.json()) as {
@@ -117,6 +120,7 @@ export default function ChatLobbyClient({
           );
         }
       } finally {
+        loading = false;
         if (active) {
           setRoomsLoading(false);
         }
@@ -124,10 +128,22 @@ export default function ChatLobbyClient({
     }
 
     void loadRooms();
+    const stream = new EventSource("/api/chat/events");
+    stream.onmessage = (event: MessageEvent<string>) => {
+      try {
+        const payload = JSON.parse(event.data) as { roomId?: string };
+        if (typeof payload.roomId !== "string") return;
+        window.dispatchEvent(new CustomEvent("reown-chat-update", { detail: payload.roomId }));
+        void loadRooms();
+      } catch {
+        // The regular refresh still recovers updates if a stream packet is malformed.
+      }
+    };
     const intervalId = window.setInterval(() => void loadRooms(), 10000);
 
     return () => {
       active = false;
+      stream.close();
       window.clearInterval(intervalId);
     };
   }, []);
@@ -138,8 +154,11 @@ export default function ChatLobbyClient({
     }
 
     let active = true;
+    let loading = false;
 
     async function loadMessages() {
+      if (loading || !active) return;
+      loading = true;
       try {
         const response = await fetch(
           `/api/chat/${encodeURIComponent(activeRoomId)}/messages`,
@@ -155,15 +174,30 @@ export default function ChatLobbyClient({
         }
 
         if (active) {
-          setMessages(Array.isArray(data.messages) ? data.messages : []);
+          const items = Array.isArray(data.messages) ? data.messages : [];
+          setMessages(items);
           setMessagesError("");
           setRooms((current) =>
             current.map((room) =>
               room.id === activeRoomId
-                ? { ...room, ...data.room, unreadCount: 0 }
+                ? { ...room, ...data.room }
                 : room,
             ),
           );
+          const last = items.at(-1);
+          if (last && data.room?.unreadCount) {
+            const read = await fetch(`/api/chat/${encodeURIComponent(activeRoomId)}/messages`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ throughId: last.id }),
+            });
+            if (active && read.ok) {
+              const { receipt } = await read.json() as { receipt: { unread: number } };
+              setRooms((current) => current.map((room) => room.id === activeRoomId
+                ? { ...room, unreadCount: receipt.unread }
+                : room));
+            }
+          }
         }
       } catch (error) {
         if (active) {
@@ -172,6 +206,7 @@ export default function ChatLobbyClient({
           );
         }
       } finally {
+        loading = false;
         if (active) {
           setMessagesLoading(false);
         }
@@ -179,10 +214,15 @@ export default function ChatLobbyClient({
     }
 
     void loadMessages();
+    const onChatUpdate = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === activeRoomId) void loadMessages();
+    };
+    window.addEventListener("reown-chat-update", onChatUpdate);
     const intervalId = window.setInterval(() => void loadMessages(), 5000);
 
     return () => {
       active = false;
+      window.removeEventListener("reown-chat-update", onChatUpdate);
       window.clearInterval(intervalId);
     };
   }, [activeRoomId]);
@@ -804,7 +844,7 @@ export default function ChatLobbyClient({
                   <textarea
                     className="max-h-32 min-h-11 flex-1 resize-y rounded-lg border border-[#e2e8df] px-3 py-2.5 text-sm leading-5 outline-none focus:border-[#78a27c]"
                     id="chat-message"
-                    maxLength={2000}
+                    maxLength={1000}
                     onChange={(event) => setDraftMessage(event.target.value)}
                     placeholder="메시지를 입력하세요"
                     required
