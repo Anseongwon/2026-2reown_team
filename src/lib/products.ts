@@ -85,7 +85,7 @@ function getRecommendationScore(product: Product, now: number): number {
 export function sortProducts<T extends Product>(
   items: T[],
   sort: ProductSortOption,
-  now: number = Date.now(),
+  now: number,
 ): T[] {
   switch (sort) {
     case "추천":

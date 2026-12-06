@@ -25,6 +25,9 @@ async function AuthenticatedChatLobby() {
   }
 
   return (
-    <ChatLobbyClient userName={session.user.name?.trim() || "reown 이웃"} />
+    <ChatLobbyClient
+      userId={session.user.id}
+      userName={session.user.name?.trim() || "reown 이웃"}
+    />
   );
 }

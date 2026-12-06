@@ -22,18 +22,37 @@ type ChatRoom = {
   unreadCount: number;
 };
 
+type ChatMessage = {
+  id: string;
+  senderId: string;
+  senderName: string;
+  content: string;
+  time: string;
+};
+
 const categories: ChatCategory[] = ["거래", "동네", "문의"];
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-export default function ChatLobbyClient({ userName }: { userName: string }) {
+export default function ChatLobbyClient({
+  userId,
+  userName,
+}: {
+  userId: string;
+  userName: string;
+}) {
   const router = useRouter();
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState("");
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState("");
   const [search, setSearch] = useState("");
+  const [draftMessage, setDraftMessage] = useState("");
   const [showNewRoomForm, setShowNewRoomForm] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [subject, setSubject] = useState("");
@@ -52,6 +71,7 @@ export default function ChatLobbyClient({ userName }: { userName: string }) {
   const temperatureChange = [0, -1, -0.5, 0, 0.5, 1][reviewRating];
 
   const totalUnread = rooms.reduce((sum, room) => sum + room.unreadCount, 0);
+  const activeRoom = rooms.find((room) => room.id === activeRoomId);
   const visibleRooms = useMemo(() => {
     const keyword = search.trim().toLowerCase();
     return rooms.filter(
@@ -108,12 +128,13 @@ export default function ChatLobbyClient({ userName }: { userName: string }) {
       return;
     }
 
+    const roomId = activeRoomId;
     let active = true;
 
     async function loadMessages() {
       try {
         const response = await fetch(
-          `/api/chat/${encodeURIComponent(activeRoomId)}/messages`,
+          `/api/chat/${encodeURIComponent(roomId)}/messages`,
           { cache: "no-store" },
         );
         const data = (await response.json()) as {
@@ -130,7 +151,7 @@ export default function ChatLobbyClient({ userName }: { userName: string }) {
           setMessagesError("");
           setRooms((current) =>
             current.map((room) =>
-              room.id === activeRoomId
+              room.id === roomId
                 ? { ...room, ...data.room, unreadCount: 0 }
                 : room,
             ),
@@ -452,22 +473,31 @@ export default function ChatLobbyClient({ userName }: { userName: string }) {
           </section>
         ) : null}
 
-        <section className="overflow-hidden rounded-2xl border border-[#e9ede7] bg-white shadow-sm">
-          <div className="border-b border-[#edf0eb] p-4">
-            <label className="flex h-10 items-center gap-2 rounded-lg border border-[#e6ebe4] bg-[#f8faf7] px-3 text-[#7b8579]">
-              <span aria-hidden="true">⌕</span>
-              <input
-                aria-label="대화 검색"
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#9aa198]"
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="상대방, 주제 또는 메시지 검색"
-                type="search"
-                value={search}
-              />
-            </label>
-          </div>
+        <section className="grid overflow-hidden rounded-2xl border border-[#e9ede7] bg-white shadow-sm lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
+          <aside className="min-w-0 border-b border-[#edf0eb] lg:border-b-0 lg:border-r">
+            <div className="border-b border-[#edf0eb] p-4">
+              <label className="flex h-10 items-center gap-2 rounded-lg border border-[#e6ebe4] bg-[#f8faf7] px-3 text-[#7b8579]">
+                <span aria-hidden="true">⌕</span>
+                <input
+                  aria-label="대화 검색"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#9aa198]"
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="상대방, 주제 또는 메시지 검색"
+                  type="search"
+                  value={search}
+                />
+              </label>
+            </div>
 
-            {roomsLoading ? (
+            {roomsError ? (
+              <p
+                aria-live="polite"
+                className="p-6 text-center text-sm text-rose-600"
+                role="alert"
+              >
+                {roomsError}
+              </p>
+            ) : roomsLoading ? (
               <div className="p-6 text-center text-sm text-[#939b91]">
                 채팅 목록을 불러오는 중이에요...
               </div>
